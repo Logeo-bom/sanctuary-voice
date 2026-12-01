@@ -1,3 +1,4 @@
+import { apiUrl, publicPageUrl } from '../config/apiBase';
 // Thin client for the QR-code local caption distribution feature (see api/caption-relay.ts).
 // On the operator/main device, publishSegment() pushes new translated segments under a session id.
 // On a congregant's device that scanned the QR code, ListenerPoller polls for new segments and
@@ -26,7 +27,7 @@ export function createCaptionSessionId(): string {
 }
 
 export function buildListenerShareUrl(sessionId: string, targetLangCode: string): string {
-  const url = new URL(window.location.href);
+  const url = publicPageUrl();
   url.search = '';
   url.searchParams.set('listen', sessionId);
   url.searchParams.set('lang', targetLangCode);
@@ -40,7 +41,7 @@ export function buildListenerShareUrl(sessionId: string, targetLangCode: string)
  * alternative distribution channel to the per-listener QR view above.
  */
 export function buildBroadcastOverlayUrl(sessionId: string, targetLangCode: string): string {
-  const url = new URL(window.location.href);
+  const url = publicPageUrl();
   url.search = '';
   url.searchParams.set('obs', sessionId);
   url.searchParams.set('lang', targetLangCode);
@@ -52,7 +53,7 @@ export async function publishCaptionSegment(
   segment: RelaySegmentPayload
 ): Promise<void> {
   try {
-    await fetch(RELAY_ENDPOINT, {
+    await fetch(apiUrl(RELAY_ENDPOINT), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ sessionId, segment }),
@@ -94,7 +95,7 @@ export class CaptionListenerPoller {
   private async poll(): Promise<void> {
     try {
       const res = await fetch(
-        `${RELAY_ENDPOINT}?sessionId=${encodeURIComponent(this.sessionId)}&since=${this.sinceTimestamp}`
+        `${apiUrl(RELAY_ENDPOINT)}?sessionId=${encodeURIComponent(this.sessionId)}&since=${this.sinceTimestamp}`
       );
       if (!res.ok) return;
       const data = await res.json();

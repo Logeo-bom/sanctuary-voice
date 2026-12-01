@@ -1,3 +1,4 @@
+import { apiUrl } from '../config/apiBase';
 export interface DeepgramUtterance {
   speakerId: string;
   speakerLabel: string;
@@ -28,7 +29,7 @@ export async function transcribeAndTranslateWithDeepgram(params: {
   const cleanMime = params.mimeType.split(';')[0] || 'audio/webm';
 
   // Call serverless proxy endpoint to avoid browser CORS restrictions
-  const endpoint = '/api/deepgram-transcribe';
+  const endpoint = apiUrl('/api/deepgram-transcribe');
 
   const headers: Record<string, string> = {
     'x-source-lang': params.sourceLanguageCode || 'auto',

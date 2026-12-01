@@ -5,6 +5,7 @@ import {
   isInternallyGarbledSentence,
   isLikelyTtsEcho,
 } from '../utils/transcriptUtils';
+import { apiUrl } from '../config/apiBase';
 
 // Operator access code for the paid Chirp proxy. Kept in memory by default; only saved on the device
 // when the operator ticks "Remember on this device" (anyone holding that device can then use Chirp).
@@ -120,7 +121,7 @@ export async function transcribeAndTranslateWithChirp(params: {
   const base64Audio = await blobToBase64(params.audioBlob);
   const chirpLanguageCode = getChirpLanguageCode(params.sourceLanguageCode);
 
-  const sttRes = await fetch('/api/chirp-transcribe', {
+  const sttRes = await fetch(apiUrl('/api/chirp-transcribe'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${chirpAccessCode}` },
     body: JSON.stringify({
@@ -167,7 +168,7 @@ export async function transcribeAndTranslateWithChirp(params: {
   // rather than standing up a separate translation path just for this provider.
   let translatedText = transcript;
   try {
-    const translateRes = await fetch('/api/translate', {
+    const translateRes = await fetch(apiUrl('/api/translate'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

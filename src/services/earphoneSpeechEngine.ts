@@ -1,5 +1,6 @@
 import { SUPPORTED_LANGUAGES } from '../constants/languages';
 import type { SpeechOutputConfig } from '../types/translator';
+import { apiUrl } from '../config/apiBase';
 
 interface QueuedSpeechItem {
   text: string;
@@ -220,7 +221,7 @@ export class EarphoneSpeechEngine {
       zh: 'zh-CN',
     };
     const tl = tlMap[langCode] || langCode;
-    const proxyUrl = `/api/neural-tts?tl=${encodeURIComponent(
+    const proxyUrl = `${apiUrl('/api/neural-tts')}?tl=${encodeURIComponent(
       tl
     )}&q=${encodeURIComponent(text)}`;
 

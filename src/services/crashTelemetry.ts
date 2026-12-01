@@ -1,3 +1,4 @@
+import { apiUrl, isNativeApp } from '../config/apiBase';
 // Lightweight, dependency-free crash telemetry (no Sentry/DataDog install required). Captures
 // unhandled errors/promise rejections and React render errors (via AppErrorBoundary) so that field
 // failures (missionaries/churches running the app unattended, far from a developer) are actually
@@ -97,11 +98,12 @@ export function recordCrash(error: unknown, context: string): CrashEntry {
   // Uses `sendBeacon` when available since it survives a page unload/crash better than `fetch`.
   try {
     const payload = JSON.stringify({ entry });
-    if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+    // sendBeacon can't send JSON cross-origin (CORS), so the Android app uses fetch to reach the web API.
+    if (!isNativeApp() && typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
       const blob = new Blob([payload], { type: 'application/json' });
-      navigator.sendBeacon(CRASH_REPORT_ENDPOINT, blob);
+      navigator.sendBeacon(apiUrl(CRASH_REPORT_ENDPOINT), blob);
     } else if (typeof fetch !== 'undefined') {
-      void fetch(CRASH_REPORT_ENDPOINT, {
+      void fetch(apiUrl(CRASH_REPORT_ENDPOINT), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: payload,

@@ -7,6 +7,7 @@ import {
   isNearDuplicateFragment,
   isInternallyGarbledSentence,
 } from '../utils/transcriptUtils';
+import { apiUrl } from '../config/apiBase';
 
 export type DeepgramConnectionStatus = 'connecting' | 'live' | 'reconnecting' | 'fallback';
 
@@ -101,7 +102,7 @@ export class DeepgramLiveWebSocket {
       if (this.apiKey) {
         headers['x-deepgram-key'] = this.apiKey;
       }
-      const tokenRes = await fetch('/api/deepgram-token', {
+      const tokenRes = await fetch(apiUrl('/api/deepgram-token'), {
         method: 'POST',
         headers,
       });
@@ -487,7 +488,7 @@ export class DeepgramLiveWebSocket {
   ): Promise<{ translatedText: string; detectedLang: string; provider?: 'deepl' | 'gemini' | 'google-neural' }> {
     try {
       // 1. Try our own serverless proxy endpoint first to bypass browser CORS restrictions
-      const serverlessRes = await fetch('/api/translate', {
+      const serverlessRes = await fetch(apiUrl('/api/translate'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

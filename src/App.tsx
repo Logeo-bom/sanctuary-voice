@@ -96,6 +96,7 @@ import {
   loadRecoverableSessionSnapshot,
   clearSessionSnapshot,
 } from './services/sessionRecovery';
+import { apiUrl } from './config/apiBase';
 
 const AUTO_DETECT_OPTION: LanguagePickerExtraOption[] = [
   { code: 'auto', label: '✨ Auto-Detect (EN/EU)', keywords: 'auto detect automatic' },
@@ -135,7 +136,7 @@ async function probeCloudConnectivity(timeoutMs = 4000): Promise<boolean> {
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), timeoutMs);
     try {
-      await fetch('/api/deepgram-token', {
+      await fetch(apiUrl('/api/deepgram-token'), {
         method: 'HEAD',
         cache: 'no-store',
         signal: controller.signal,

@@ -1,4 +1,5 @@
 import { SUPPORTED_LANGUAGES } from '../constants/languages';
+import { apiUrl } from '../config/apiBase';
 
 export interface GeminiStageUtterance {
   speakerId: string;
@@ -58,7 +59,7 @@ export async function translateChurchStageAudioChunk(params: {
       headers['x-gemini-key'] = params.apiKey.trim();
     }
 
-    const serverlessRes = await fetch('/api/gemini-translate', {
+    const serverlessRes = await fetch(apiUrl('/api/gemini-translate'), {
       method: 'POST',
       headers,
       body: JSON.stringify({

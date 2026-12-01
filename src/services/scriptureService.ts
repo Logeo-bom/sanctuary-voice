@@ -1,3 +1,4 @@
+import { apiUrl } from '../config/apiBase';
 export interface ScriptureReference {
   rawMatch: string;
   book: string;
@@ -181,7 +182,7 @@ export async function fetchScriptureVerse(ref: ScriptureReference, targetLang: s
         // If the listener's target language is not English, translate the verse into their language
         if (baseTarget && baseTarget !== 'en') {
           try {
-            const trRes = await fetch('/api/translate', {
+            const trRes = await fetch(apiUrl('/api/translate'), {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({

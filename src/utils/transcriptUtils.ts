@@ -262,3 +262,24 @@ export function isLikelyTtsEcho(incomingText: string, recentSpokenTexts: string[
 
   return false;
 }
+
+/**
+ * Overlapping clips (see `splitChunkAtCut`) repeat up to ~0.6s of audio, so the start of a clip's
+ * transcript can repeat the end of the previous clip's. Removes the longest such repeat (up to
+ * `maxWords` words, compared without case or punctuation) from the start of `next`.
+ */
+export function stripOverlapDuplicate(previous: string, next: string, maxWords = 4): string {
+  const norm = (w: string) => w.toLowerCase().replace(/[^\p{L}\p{N}'-]/gu, '');
+  const prevWords = previous.trim().split(/\s+/).filter(Boolean).map(norm);
+  const nextTokens = next.trim().split(/\s+/).filter(Boolean);
+  const nextWords = nextTokens.map(norm);
+  const limit = Math.min(maxWords, prevWords.length, nextWords.length - 1);
+  for (let k = limit; k >= 1; k--) {
+    const tail = prevWords.slice(-k);
+    const head = nextWords.slice(0, k);
+    if (tail.every((w, i) => w && w === head[i])) {
+      return nextTokens.slice(k).join(' ');
+    }
+  }
+  return next.trim();
+}

@@ -37,6 +37,8 @@ export interface TranslationSegment {
   isFilteredOut: boolean;
   backgroundNoiseNote?: string;
   latencyMs: number;
+  /** Speech recognition was unsure it heard this correctly; shown marked rather than hidden. */
+  isUncertain?: boolean;
 }
 
 export interface AudioProcessingConfig {

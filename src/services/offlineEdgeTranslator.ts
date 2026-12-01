@@ -264,6 +264,27 @@ export function isNllbLanguageSupported(langCode: string): boolean {
   return !!NLLB_LANG_CODES[(langCode || '').toLowerCase().split('-')[0]];
 }
 
+/**
+ * Translates with the on-device NLLB-200 model only if it is already downloaded (Offline Ready panel /
+ * mission pack) or loading. Returns null when the model isn't on this device, the language pair isn't
+ * covered, or translation fails. Never starts the large download itself.
+ */
+export async function translateWithDownloadedNllb(text: string, srcLang: string, tgtLang: string): Promise<string | null> {
+  const nllbSrc = NLLB_LANG_CODES[srcLang.toLowerCase().split('-')[0]];
+  const nllbTgt = NLLB_LANG_CODES[tgtLang.toLowerCase().split('-')[0]];
+  const nllbAvailable = !!nllbPipelinePromise || getOfflineModelStatus(NLLB_MODEL_ID).state === 'ready';
+  if (!nllbSrc || !nllbTgt || !nllbAvailable) return null;
+  try {
+    const translator = await getNllbPipeline();
+    const result = await translator(text, { src_lang: nllbSrc, tgt_lang: nllbTgt });
+    const translated = Array.isArray(result) ? result[0]?.translation_text : result?.translation_text;
+    return translated && translated.trim().length > 0 ? translated.trim() : null;
+  } catch (err) {
+    console.warn('[OfflineEdgeTranslator] NLLB-200 neural translation failed:', err);
+    return null;
+  }
+}
+
 export class OfflineEdgeTranslator {
   private recognition: SpeechRecognitionInstance | null = null;
   private isRunning = false;
@@ -411,23 +432,10 @@ export class OfflineEdgeTranslator {
     const tgt = tgtLang.toLowerCase().split('-')[0];
     if (src === tgt) return text;
 
-    const nllbSrc = NLLB_LANG_CODES[src];
-    const nllbTgt = NLLB_LANG_CODES[tgt];
-    // Only use NLLB when it is already on this device (or loading); never start the ~900 MB download
-    // implicitly from a caption — downloads are opt-in from the Offline Ready panel.
-    const nllbAvailable = !!nllbPipelinePromise || getOfflineModelStatus(NLLB_MODEL_ID).state === 'ready';
-    if (nllbSrc && nllbTgt && nllbAvailable) {
-      try {
-        const translator = await getNllbPipeline();
-        const result = await translator(text, { src_lang: nllbSrc, tgt_lang: nllbTgt });
-        const translated = Array.isArray(result) ? result[0]?.translation_text : result?.translation_text;
-        if (translated && translated.trim().length > 0) {
-          return translated.trim();
-        }
-      } catch (err) {
-        console.warn('[OfflineEdgeTranslator] NLLB-200 neural translation failed, using lexicon fallback:', err);
-      }
-    }
+    // Only uses NLLB when it is already on this device (or loading); never starts the ~900 MB
+    // download implicitly from a caption — downloads are opt-in from the Offline Ready panel.
+    const neural = await translateWithDownloadedNllb(text, src, tgt);
+    if (neural) return neural;
 
     return this.translateOffline(text, srcLang, tgtLang);
   }

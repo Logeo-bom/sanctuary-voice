@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { WifiOff } from 'lucide-react';
 import { CaptionListenerPoller, type RelaySegment } from '../services/captionRelayClient';
+import { CaptionText } from './CaptionText';
 
 interface ListenerCaptionViewProps {
   sessionId: string;
@@ -54,7 +55,9 @@ export function ListenerCaptionView({ sessionId, targetLangName }: ListenerCapti
             <div className="text-[11px] uppercase tracking-wide text-sky-400 mb-1">
               {seg.speakerLabel}
             </div>
-            <div className="text-base leading-relaxed">{seg.translatedText}</div>
+            <div className="text-base leading-relaxed">
+              <CaptionText text={seg.translatedText} isUncertain={seg.isUncertain} />
+            </div>
           </div>
         ))}
         <div ref={bottomRef} />

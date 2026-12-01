@@ -15,6 +15,7 @@ import type {
   StageSpeaker,
   TranslationSegment,
 } from '../types/translator';
+import { CaptionText } from './CaptionText';
 
 interface StageStreamsViewProps {
   separationMode: StageSeparationMode;
@@ -335,7 +336,7 @@ export const StageStreamsView: React.FC<StageStreamsViewProps> = ({
                             </div>
                           )}
                           <p className={`${textSizeClass} font-semibold text-slate-100`}>
-                            {seg.translatedText}
+                            <CaptionText text={seg.translatedText} isUncertain={seg.isUncertain} />
                           </p>
                           <div className="mt-2 flex items-center justify-between text-[11px] text-slate-400">
                             <span>
@@ -449,7 +450,7 @@ export const StageStreamsView: React.FC<StageStreamsViewProps> = ({
                   )}
 
                   <p className={`${textSizeClass} font-semibold text-white`}>
-                    {seg.translatedText}
+                    <CaptionText text={seg.translatedText} isUncertain={seg.isUncertain} />
                   </p>
                 </div>
               );

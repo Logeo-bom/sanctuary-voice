@@ -72,13 +72,19 @@ export function buildAdaptationPhrases(glossaryTerms?: string[]): string[] {
   return result;
 }
 
+// Results below this confidence are treated as noise and dropped. Results between this floor and
+// MIN_SEGMENT_CONFIDENCE are kept: the app shows them marked "uncertain" instead of hiding them
+// (in a reverberant church most real speech lands there). Mirrors CHIRP_NOISE_FLOOR_CONFIDENCE in
+// src/services/googleChirpTranslator.ts.
+const NOISE_FLOOR_CONFIDENCE = 0.15;
+
 export function selectChirpTranscript(results: Array<{
   alternatives?: Array<{ transcript?: string; confidence?: number }>;
 }>): { transcript: string; confidence: number | undefined } {
   const accepted = results
     .map((result) => result?.alternatives?.[0])
     .filter((alternative): alternative is { transcript?: string; confidence?: number } =>
-      !!alternative?.transcript?.trim() && !isLowConfidenceSegment(alternative.confidence));
+      !!alternative?.transcript?.trim() && !isLowConfidenceSegment(alternative.confidence, NOISE_FLOOR_CONFIDENCE));
   const transcript = accepted.map((alternative) => alternative.transcript!.trim()).join(' ');
   const confidence = accepted.length > 0 && accepted.every((alternative) =>
     typeof alternative.confidence === 'number' && Number.isFinite(alternative.confidence))

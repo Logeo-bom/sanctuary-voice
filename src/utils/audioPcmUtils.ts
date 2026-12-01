@@ -176,3 +176,23 @@ export function encodeWav16kHz(
   const buffer = encodeWavBuffer(samples, sampleRate);
   return new Blob([buffer], { type: 'audio/wav' });
 }
+
+/** Audio repeated at the start of the next clip after a forced cut (no pause found). */
+export const FORCED_CUT_OVERLAP_SAMPLES = Math.round(0.6 * TARGET_SAMPLE_RATE);
+
+/**
+ * Splits buffered audio at `cut` (from `findSilenceCutIndex`). When no pause was found and the clip
+ * was cut at `maxSamples`, the cut usually lands mid-word; with `overlapSamples` > 0 the last part of
+ * the emitted clip is also kept at the start of the remainder, so that word is heard whole in one of
+ * the two clips. The caller removes the repeated words with `stripOverlapDuplicate`.
+ */
+export function splitChunkAtCut(
+  merged: Float32Array,
+  cut: number,
+  maxSamples: number,
+  overlapSamples: number
+): { emit: Float32Array; remainder: Float32Array; carriedOverlap: boolean } {
+  const carriedOverlap = overlapSamples > 0 && cut >= maxSamples;
+  const carryStart = carriedOverlap ? Math.max(0, cut - overlapSamples) : cut;
+  return { emit: merged.subarray(0, cut), remainder: merged.slice(carryStart), carriedOverlap };
+}

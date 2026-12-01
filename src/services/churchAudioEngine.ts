@@ -1,12 +1,15 @@
 import type { AudioMeterSnapshot, AudioProcessingConfig } from '../types/translator';
 import {
+  FORCED_CUT_OVERLAP_SAMPLES,
   TARGET_SAMPLE_RATE,
   downsampleTo16kHz,
   encodeWav16kHz,
   findSilenceCutIndex,
   float32ToInt16Pcm,
   hasSpeechActivity,
+  splitChunkAtCut,
 } from '../utils/audioPcmUtils';
+import { isChirpOnlyLanguage } from '../constants/chirpLanguages';
 import {
   type ModelProgressEvent,
   markOfflineModelDownloading,
@@ -16,7 +19,16 @@ import {
   reportOfflineModelProgress,
 } from './offlineReadiness';
 
-export type AudioChunkCallback = (audioBlob: Blob, mimeType: string, durationMs: number) => void;
+export interface AudioChunkInfo {
+  /** The clip starts with audio repeated from the end of the previous clip (forced mid-word cut). */
+  startsWithOverlap: boolean;
+}
+export type AudioChunkCallback = (
+  audioBlob: Blob,
+  mimeType: string,
+  durationMs: number,
+  info?: AudioChunkInfo
+) => void;
 export type AudioStreamingSliceCallback = (pcm16Buffer: ArrayBuffer) => void;
 export type MeterUpdateCallback = (snapshot: AudioMeterSnapshot) => void;
 export type StreamEndedCallback = () => void;
@@ -169,6 +181,8 @@ export class ChurchAudioEngine {
   // Currently selected source language, used only to pick the right on-device Whisper checkpoint
   // for the offline fallback (see `getWhisperModelIdForLanguage`/`setSourceLanguageHint`).
   private sourceLanguageHint = '';
+  // Whether the next emitted clip begins with audio carried over from the previous one.
+  private nextChunkStartsWithOverlap = false;
 
   constructor(
     config: AudioProcessingConfig,
@@ -579,7 +593,9 @@ export class ChurchAudioEngine {
       this.onStreamingSlice(pcm16.buffer as ArrayBuffer);
     }
 
-    // 3. Accumulate 16kHz samples and cut at natural speech pauses (2.2s min, 6.0s max, zero overlap)
+    // 3. Accumulate 16kHz samples and cut at natural speech pauses (2.2s min, 6.0s max). For online
+    //    Chirp languages (Cebuano/Bisaya), a forced 6s cut with no pause keeps ~0.6s of overlap so a
+    //    word split by the cut isn't lost; Deepgram and offline clips stay overlap-free.
     this.pcm16kChunks.push(downsampled16k);
     this.pcm16kSampleCount += downsampled16k.length;
 
@@ -596,10 +612,13 @@ export class ChurchAudioEngine {
 
       const cut = findSilenceCutIndex(merged, minSamples, maxSamples);
       if (cut !== null) {
-        const emitPart = merged.subarray(0, cut);
-        const remainder = merged.slice(cut);
+        const isOffline = this.forceOffline || (typeof navigator !== 'undefined' && navigator.onLine === false);
+        const overlapSamples = !isOffline && isChirpOnlyLanguage(this.sourceLanguageHint) ? FORCED_CUT_OVERLAP_SAMPLES : 0;
+        const { emit: emitPart, remainder, carriedOverlap } = splitChunkAtCut(merged, cut, maxSamples, overlapSamples);
         this.pcm16kChunks = remainder.length ? [remainder] : [];
         this.pcm16kSampleCount = remainder.length;
+        const startsWithOverlap = this.nextChunkStartsWithOverlap;
+        this.nextChunkStartsWithOverlap = carriedOverlap;
 
         // 4. Client-side VAD energy gate: skip uploading silent/empty chunks to save bandwidth & cost
         if (hasSpeechActivity(emitPart)) {
@@ -608,7 +627,6 @@ export class ChurchAudioEngine {
           // Offline Whisper fallback (inspired by Church-Cap / GoGospelNow): when the sanctuary's
           // internet connection is down, Deepgram/Gemini are unreachable anyway, so skip the network
           // upload entirely and transcribe this chunk on-device instead, keeping captions flowing.
-          const isOffline = this.forceOffline || (typeof navigator !== 'undefined' && navigator.onLine === false);
           if (isOffline && this.onOfflineTranscript) {
             void this.transcribeOffline(emitPart, TARGET_SAMPLE_RATE).then((text) => {
               if (text) {
@@ -617,7 +635,7 @@ export class ChurchAudioEngine {
             });
           } else {
             const wavBlob = encodeWav16kHz(emitPart, TARGET_SAMPLE_RATE);
-            this.onAudioChunk(wavBlob, 'audio/wav', duration);
+            this.onAudioChunk(wavBlob, 'audio/wav', duration, { startsWithOverlap });
           }
         }
       } else {

@@ -15,6 +15,7 @@ interface RelaySegment {
   originalText: string;
   translatedText: string;
   sourceLanguageName: string;
+  isUncertain?: boolean;
   timestamp: number;
 }
 
@@ -67,6 +68,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       originalText: segment.originalText || '',
       translatedText: segment.translatedText,
       sourceLanguageName: segment.sourceLanguageName || '',
+      ...(segment.isUncertain === true ? { isUncertain: true } : {}),
       timestamp: Date.now(),
     });
     if (existing.segments.length > MAX_SEGMENTS_PER_SESSION) {

@@ -46,6 +46,7 @@ import {
 } from './constants/languages';
 import {
   ChurchAudioEngine,
+  type AudioChunkInfo,
   getWhisperModelIdForLanguage,
   preloadWhisperModel,
 } from './services/churchAudioEngine';
@@ -97,6 +98,7 @@ import {
   clearSessionSnapshot,
 } from './services/sessionRecovery';
 import { apiUrl } from './config/apiBase';
+import { CaptionText } from './components/CaptionText';
 
 const AUTO_DETECT_OPTION: LanguagePickerExtraOption[] = [
   { code: 'auto', label: '✨ Auto-Detect (EN/EU)', keywords: 'auto detect automatic' },
@@ -364,6 +366,10 @@ export function App() {
   const deepgramKeyRef = useRef<string>(deepgramKey);
   const aiProviderRef = useRef<'deepgram' | 'gemini'>(aiProvider);
   const segmentsRef = useRef<TranslationSegment[]>(segments);
+  // Last Chirp transcript of the current listening session, used to remove words repeated by
+  // overlapping clips (see `splitChunkAtCut`). Tagged with the session so a new session never
+  // compares against an old one.
+  const lastChirpTranscriptRef = useRef<{ sessionId: number; text: string }>({ sessionId: -1, text: '' });
   const isSettingsOpenRef = useRef<boolean>(isSettingsOpen);
   const isVoiceSelectorOpenRef = useRef<boolean>(isVoiceSelectorOpen);
   const isScriptureExpandedRef = useRef<boolean>(isScriptureExpanded);
@@ -904,6 +910,7 @@ export function App() {
       provider?: 'deepl' | 'gemini' | 'google-neural';
       backgroundNoiseNote?: string;
       latencyMs: number;
+      isUncertain?: boolean;
     }) => {
       const currentSpeakers = [...speakersRef.current];
       let speaker = currentSpeakers.find((s) => s.id === params.speakerId);
@@ -990,6 +997,7 @@ export function App() {
         isFilteredOut: isMutedByLock,
         backgroundNoiseNote: params.backgroundNoiseNote,
         latencyMs: params.latencyMs,
+        ...(params.isUncertain ? { isUncertain: true } : {}),
       };
 
       // Global duplicate and near-duplicate guard: prevent adding consecutive identical segments
@@ -1019,6 +1027,7 @@ export function App() {
           originalText: newSegment.originalText,
           translatedText: newSegment.translatedText,
           sourceLanguageName: newSegment.sourceLanguageName,
+          ...(newSegment.isUncertain ? { isUncertain: true } : {}),
         });
       }
 
@@ -1052,7 +1061,7 @@ export function App() {
   );
 
   const processAudioChunk = useCallback(
-    async (audioBlob: Blob, mimeType: string, durationMs: number, sessionId: number) => {
+    async (audioBlob: Blob, mimeType: string, durationMs: number, sessionId: number, info?: AudioChunkInfo) => {
       const activeProvider = aiProviderRef.current;
       const currentDgKey = deepgramKeyRef.current;
       const currentGeminiKey = apiKeyRef.current;
@@ -1086,6 +1095,7 @@ export function App() {
             .join(' ')
             .trim();
 
+          const previousChirp = lastChirpTranscriptRef.current;
           const chirpResult = await transcribeAndTranslateWithChirp({
             audioBlob,
             mimeType,
@@ -1093,9 +1103,17 @@ export function App() {
             targetLanguageCode: targetLangRef.current,
             glossaryTerms: customChurchGlossaryRef.current,
             recentContext: recentOriginalContext || undefined,
+            overlapPreviousTranscript:
+              info?.startsWithOverlap && previousChirp.sessionId === sessionId && previousChirp.text
+                ? previousChirp.text
+                : undefined,
           });
 
           if (sessionId !== listeningSessionIdRef.current || !isListeningRef.current) return;
+          lastChirpTranscriptRef.current = {
+            sessionId,
+            text: chirpResult.utterances.map((u) => u.originalText).join(' '),
+          };
           if (chirpResult.utterances.length > 0) {
             setWallet((prev) => {
               const addedSec = Math.round(durationMs / 1000);
@@ -1117,6 +1135,7 @@ export function App() {
                 originalText: utt.originalText,
                 translatedText: utt.translatedText,
                 latencyMs: chirpResult.latencyMs,
+                isUncertain: utt.isUncertain,
               });
             }
           }
@@ -1378,7 +1397,7 @@ export function App() {
   );
 
   const handleAudioChunkReady = useCallback(
-    (audioBlob: Blob, mimeType: string, durationMs: number) => {
+    (audioBlob: Blob, mimeType: string, durationMs: number, info?: AudioChunkInfo) => {
       if (!isListeningRef.current) {
         return;
       }
@@ -1388,7 +1407,7 @@ export function App() {
       }
       restPendingRef.current += 1;
       restQueueRef.current = restQueueRef.current
-        .then(() => processAudioChunk(audioBlob, mimeType, durationMs, sessionId))
+        .then(() => processAudioChunk(audioBlob, mimeType, durationMs, sessionId, info))
         .catch(() => {})
         .finally(() => {
           if (sessionId === listeningSessionIdRef.current) {
@@ -1545,9 +1564,9 @@ export function App() {
 
       const engine = new ChurchAudioEngine(
         audioConfig,
-        (blob, mime, dur) => {
+        (blob, mime, dur, info) => {
           // Complete 3.5s standalone audio chunk with full container headers for Gemini / REST
-          void handleAudioChunkReady(blob, mime, dur);
+          void handleAudioChunkReady(blob, mime, dur, info);
         },
         (snapshot) => setMeter(snapshot),
         () => {
@@ -1845,7 +1864,9 @@ export function App() {
                       className="inline-block mr-1.5 mb-1 cursor-pointer group hover:bg-sky-500/15 hover:text-sky-200 rounded px-1.5 py-0.5 transition"
                       title="Tap to speak this sentence in earphones"
                     >
-                      <span className="font-semibold text-white">{seg.translatedText}</span>
+                      <span className="font-semibold text-white">
+                        <CaptionText text={seg.translatedText} isUncertain={seg.isUncertain} />
+                      </span>
                       {showOriginalText && seg.originalText && (
                         <span
                           className={`block not-italic text-slate-400/90 italic ${originalTextSizeClass} font-normal mt-0.5 group-hover:text-slate-300`}
@@ -1971,11 +1992,13 @@ export function App() {
                 <>
                   {recentSegments.slice(0, -1).map((s) => (
                     <span key={s.id} className="text-slate-400/90 font-normal mr-2">
-                      {s.translatedText}
+                      <CaptionText text={s.translatedText} isUncertain={s.isUncertain} />
                     </span>
                   ))}
                   <span className="text-white drop-shadow-sm">
-                    {latestSegment?.translatedText}
+                    {latestSegment && (
+                      <CaptionText text={latestSegment.translatedText} isUncertain={latestSegment.isUncertain} />
+                    )}
                   </span>
                 </>
               ) : (
@@ -2086,7 +2109,7 @@ export function App() {
             compact ? 'text-base' : textSizeClass
           } font-semibold text-white leading-snug`}
         >
-          {seg.translatedText}
+          <CaptionText text={seg.translatedText} isUncertain={seg.isUncertain} />
         </p>
       </div>
     );

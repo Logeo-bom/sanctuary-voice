@@ -4,7 +4,9 @@ import {
   isLowConfidenceSegment,
   isInternallyGarbledSentence,
   isLikelyTtsEcho,
+  stripOverlapDuplicate,
 } from '../utils/transcriptUtils';
+import { translateWithDownloadedNllb } from './offlineEdgeTranslator';
 import { apiUrl } from '../config/apiBase';
 
 // Operator access code for the paid Chirp proxy. Kept in memory by default; only saved on the device
@@ -74,7 +76,14 @@ export interface ChirpStageUtterance {
   originalText: string;
   translatedText: string;
   confidence?: number;
+  /** Chirp was unsure it heard this correctly; shown marked instead of hidden. */
+  isUncertain?: boolean;
 }
+
+// Below this, a clip is treated as noise and dropped (the server applies the same floor). Between
+// this and the usual confidence gate (0.35), the clip is shown marked "uncertain": in a church with
+// echo, most real Cebuano speech lands there, and hiding it made captions skip whole sentences.
+export const CHIRP_NOISE_FLOOR_CONFIDENCE = 0.15;
 
 export interface ChirpTranslationResult {
   utterances: ChirpStageUtterance[];
@@ -114,6 +123,8 @@ export async function transcribeAndTranslateWithChirp(params: {
   speakerLabel?: string;
   glossaryTerms?: string[];
   recentContext?: string;
+  /** Previous clip's transcript, when this clip starts with overlapping audio; its repeat is removed. */
+  overlapPreviousTranscript?: string;
 }): Promise<ChirpTranslationResult> {
   const startTime = performance.now();
   // Never block with window.prompt(): it freezes the whole page (and live captions) until answered.
@@ -141,17 +152,21 @@ export async function transcribeAndTranslateWithChirp(params: {
   }
 
   const sttData = await sttRes.json();
-  const transcript = ((sttData?.transcript || '') as string).trim();
+  const rawTranscript = ((sttData?.transcript || '') as string).trim();
+  const transcript = params.overlapPreviousTranscript
+    ? stripOverlapDuplicate(params.overlapPreviousTranscript, rawTranscript)
+    : rawTranscript;
   const confidence = typeof sttData?.confidence === 'number' ? sttData.confidence : undefined;
 
   if (!transcript) {
     return { utterances: [], latencyMs: Math.round(performance.now() - startTime) };
   }
 
-  // 1. Confidence gate: drop low-confidence hallucinations (e.g. ambient noise misheard as words)
-  if (isLowConfidenceSegment(confidence)) {
+  // 1. Confidence gate: drop near-certain noise; keep low-confidence speech but mark it uncertain.
+  if (isLowConfidenceSegment(confidence, CHIRP_NOISE_FLOOR_CONFIDENCE)) {
     return { utterances: [], latencyMs: Math.round(performance.now() - startTime) };
   }
+  const isUncertain = isLowConfidenceSegment(confidence);
 
   // 2. Garble & loop stutter filter: catch repetitive loops like "mga nag-aab sa mga nag-aab..."
   if (isInternallyGarbledSentence(transcript) || isLikelyTtsEcho(transcript, [])) {
@@ -166,7 +181,7 @@ export async function transcribeAndTranslateWithChirp(params: {
 
   // Reuse the existing DeepL -> Google Neural translation proxy to translate the Chirp 2 transcript,
   // rather than standing up a separate translation path just for this provider.
-  let translatedText = transcript;
+  let translatedText = '';
   try {
     const translateRes = await fetch(apiUrl('/api/translate'), {
       method: 'POST',
@@ -180,11 +195,24 @@ export async function transcribeAndTranslateWithChirp(params: {
     });
     if (translateRes.ok) {
       const translateData = await translateRes.json();
-      translatedText = translateData?.translatedText || transcript;
+      translatedText = ((translateData?.translatedText || '') as string).trim();
     }
   } catch {
-    // Keep the original transcript as a best-effort "translation" rather than dropping the segment.
+    // Network error: handled by the fallback below.
   }
+
+  // Online translation failed or came back unchanged: if the Bisaya mission pack's translation model
+  // is already on this phone, translate on-device instead of showing untranslated Cebuano. Without
+  // the pack, keep the original transcript rather than dropping the segment.
+  const sameLanguage =
+    params.sourceLanguageCode.split('-')[0].toLowerCase() === params.targetLanguageCode.split('-')[0].toLowerCase();
+  if (!sameLanguage && (!translatedText || translatedText.toLowerCase() === transcript.toLowerCase())) {
+    translatedText =
+      (await translateWithDownloadedNllb(transcript, params.sourceLanguageCode, params.targetLanguageCode)) ||
+      translatedText ||
+      transcript;
+  }
+  if (!translatedText) translatedText = transcript;
 
   const sourceLangObj = SUPPORTED_LANGUAGES.find((l) => l.code === params.sourceLanguageCode);
 
@@ -199,6 +227,7 @@ export async function transcribeAndTranslateWithChirp(params: {
         originalText: transcript,
         translatedText,
         confidence,
+        ...(isUncertain ? { isUncertain: true } : {}),
       },
     ],
     latencyMs: Math.round(performance.now() - startTime),

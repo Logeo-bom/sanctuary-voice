@@ -15,6 +15,7 @@ export interface RelaySegmentPayload {
   originalText: string;
   translatedText: string;
   sourceLanguageName: string;
+  isUncertain?: boolean;
 }
 
 export interface RelaySegment extends RelaySegmentPayload {

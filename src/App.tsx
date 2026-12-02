@@ -72,7 +72,9 @@ import { SettingsAndWalletModal } from './components/SettingsAndWalletModal';
 import { LanguagePicker, type LanguagePickerExtraOption } from './components/LanguagePicker';
 import {
   detectScriptureReferences,
+  detectScriptureInClip,
   fetchScriptureVerse,
+  scriptureRefKey,
   type ScriptureData,
 } from './services/scriptureService';
 import {
@@ -99,6 +101,7 @@ import {
 } from './services/sessionRecovery';
 import { apiUrl } from './config/apiBase';
 import { CaptionText } from './components/CaptionText';
+import { ScriptureMarker } from './components/ScriptureMarker';
 
 const AUTO_DETECT_OPTION: LanguagePickerExtraOption[] = [
   { code: 'auto', label: '✨ Auto-Detect (EN/EU)', keywords: 'auto detect automatic' },
@@ -370,6 +373,10 @@ export function App() {
   // overlapping clips (see `splitChunkAtCut`). Tagged with the session so a new session never
   // compares against an old one.
   const lastChirpTranscriptRef = useRef<{ sessionId: number; text: string }>({ sessionId: -1, text: '' });
+  // Last verse shown automatically, so a pastor repeating the reference doesn't re-open the card.
+  const lastAutoScriptureRef = useRef<{ key: string; at: number }>({ key: '', at: 0 });
+  // Fetched verses by "reference|language", reused when a 📖 marker in the captions is tapped.
+  const scriptureCacheRef = useRef<Map<string, ScriptureData>>(new Map());
   const isSettingsOpenRef = useRef<boolean>(isSettingsOpen);
   const isVoiceSelectorOpenRef = useRef<boolean>(isVoiceSelectorOpen);
   const isScriptureExpandedRef = useRef<boolean>(isScriptureExpanded);
@@ -897,6 +904,27 @@ export function App() {
     });
   };
 
+  // Opens a verse in the scripture card, reusing an already-fetched copy (📖 markers, repeats).
+  const openScriptureRef = useCallback(
+    async (ref: { book: string; chapter: number; verseStart: number; verseEnd?: number }) => {
+      const lang = targetLangRef.current;
+      const cacheKey = `${scriptureRefKey(ref)}|${lang}`;
+      let data = scriptureCacheRef.current.get(cacheKey) || null;
+      if (!data) {
+        data = await fetchScriptureVerse({ rawMatch: scriptureRefKey(ref), ...ref }, lang);
+        // Keep only real verses; a failed lookup can be retried by tapping the marker again.
+        if (data && !data.text.startsWith('Scripture passage referenced:')) {
+          scriptureCacheRef.current.set(cacheKey, data);
+        }
+      }
+      if (data) {
+        setActiveScripture(data);
+        setIsScriptureExpanded(false);
+      }
+    },
+    []
+  );
+
   const upsertSpeakerAndAppendSegment = useCallback(
     (params: {
       speakerId: string;
@@ -982,6 +1010,23 @@ export function App() {
         speaker.isIgnored ||
         (mode !== 'all' && mode !== 'split' && mode !== 'auto' && mode !== params.speakerId);
 
+      // Scripture reference in this clip, or completed by it ("Juan kapitulo tres…" | "…bersikulo
+      // dyes-sais"). The previous clip only counts if it is recent and from the same speaker.
+      const previousSegment = segmentsRef.current[segmentsRef.current.length - 1];
+      const joinPrevious =
+        previousSegment &&
+        previousSegment.speakerId === params.speakerId &&
+        Date.now() - previousSegment.timestamp < 15000;
+      const detectedScripture = detectScriptureInClip(
+        [params.originalText, params.translatedText],
+        joinPrevious ? [previousSegment.originalText, previousSegment.translatedText] : []
+      );
+      const detectedScriptureKey = detectedScripture ? scriptureRefKey(detectedScripture) : '';
+      const isRepeatScripture =
+        !!detectedScriptureKey &&
+        lastAutoScriptureRef.current.key === detectedScriptureKey &&
+        Date.now() - lastAutoScriptureRef.current.at < 60000;
+
       const newSegment: TranslationSegment = {
         id: `seg_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
         timestamp: Date.now(),
@@ -998,6 +1043,16 @@ export function App() {
         backgroundNoiseNote: params.backgroundNoiseNote,
         latencyMs: params.latencyMs,
         ...(params.isUncertain ? { isUncertain: true } : {}),
+        ...(detectedScripture && !isRepeatScripture
+          ? {
+              scriptureRef: {
+                book: detectedScripture.book,
+                chapter: detectedScripture.chapter,
+                verseStart: detectedScripture.verseStart,
+                ...(detectedScripture.verseEnd ? { verseEnd: detectedScripture.verseEnd } : {}),
+              },
+            }
+          : {}),
       };
 
       // Global duplicate and near-duplicate guard: prevent adding consecutive identical segments
@@ -1031,19 +1086,10 @@ export function App() {
         });
       }
 
-      // Detect scripture citations in real time across original and translated text
-      const detectedRefs = [
-        ...detectScriptureReferences(params.originalText),
-        ...detectScriptureReferences(params.translatedText),
-      ];
-      if (detectedRefs.length > 0) {
-        const primaryRef = detectedRefs[0];
-        void fetchScriptureVerse(primaryRef, targetLangRef.current).then((data) => {
-          if (data) {
-            setActiveScripture(data);
-            setIsScriptureExpanded(false);
-          }
-        });
+      // Show the referenced verse in the card at the top (captions keep running underneath).
+      if (detectedScripture && !isRepeatScripture) {
+        lastAutoScriptureRef.current = { key: detectedScriptureKey, at: Date.now() };
+        void openScriptureRef(detectedScripture);
       }
 
       const shouldSpeakInEarphones = !isMutedByLock && speechEngineRef.current;
@@ -1057,7 +1103,7 @@ export function App() {
         );
       }
     },
-    []
+    [openScriptureRef]
   );
 
   const processAudioChunk = useCallback(
@@ -1867,6 +1913,9 @@ export function App() {
                       <span className="font-semibold text-white">
                         <CaptionText text={seg.translatedText} isUncertain={seg.isUncertain} />
                       </span>
+                      {seg.scriptureRef && (
+                        <ScriptureMarker scriptureRef={seg.scriptureRef} onOpen={(ref) => void openScriptureRef(ref)} />
+                      )}
                       {showOriginalText && seg.originalText && (
                         <span
                           className={`block not-italic text-slate-400/90 italic ${originalTextSizeClass} font-normal mt-0.5 group-hover:text-slate-300`}
@@ -2110,6 +2159,9 @@ export function App() {
           } font-semibold text-white leading-snug`}
         >
           <CaptionText text={seg.translatedText} isUncertain={seg.isUncertain} />
+          {seg.scriptureRef && (
+            <ScriptureMarker scriptureRef={seg.scriptureRef} onOpen={(ref) => void openScriptureRef(ref)} />
+          )}
         </p>
       </div>
     );

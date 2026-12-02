@@ -4,14 +4,20 @@ The Chirp endpoint is disabled until `CHIRP_OPERATOR_ACCESS_CODE` is set on the 
 
 ## How operators enter the code
 
-Only Cebuano/Bisaya uses Chirp (see `src/constants/chirpLanguages.ts`); no other language ever asks for the code.
+Only the languages in `CHIRP_LANGUAGE_MAP` (`src/constants/chirpLanguages.ts`) use Chirp, and only they ask for the code:
 
-- **In-app card, never a blocking prompt.** When online Bisaya needs the code, a small card appears above the controls. Captions and the microphone keep running while it is open. A rejected code (HTTP 401) is cleared and the card asks again.
+- **Philippines:** Cebuano/Bisaya, Hiligaynon, Ilocano, Waray, Bicolano, Kapampangan
+- **Africa:** Swahili, Yoruba, Igbo, Hausa, Amharic, Zulu, Shona
+- **Asia / Pacific:** Javanese, Sundanese, Tamil, Telugu, Burmese, Khmer, Lao, Nepali
+
+Every other language never asks. Adding a language to that map makes it ask too; update this list when you do. Before relying on a newly added language in a service, test it online with a short recording: if Chirp 2 does not support its language code, requests fail at transcription time, not at startup.
+
+- **In-app card, never a blocking prompt.** When an online Chirp language needs the code, a small card appears above the controls. Captions and the microphone keep running while it is open. A rejected code (HTTP 401) is cleared and the card asks again.
 - **Settings → Chirp access code** shows whether a code is *Not set*, *Set for this session* or *Saved on this device*, with **Change code** and **Forget code**.
-- **Default: page memory only.** The code is gone after a reload, closing the tab or reopening the app.
-- **Optional: "Remember on this device".** The code is saved in the browser's `localStorage` on that device only, so the operator is not asked again. Anyone with access to that device and browser profile can then make billable Chirp requests, and the code can be read from the browser's site data. Use it only on devices you control, and press **Forget code** before handing a device to someone else. Changing the code in Vercel invalidates every saved copy; devices are asked again on their next request.
+- **Default: page memory only.** The code is gone after a reload, closing the tab or reopening the app (website and Android APK alike).
+- **Optional: "Remember on this device".** The code is saved in the browser's `localStorage` on that device only (in the Android APK, the app's own WebView storage), so the operator is not asked again. Anyone with access to that device and browser profile can then make billable Chirp requests, and the code can be read from the browser's site data. Use it only on devices you control, and press **Forget code** before handing a device to someone else. Changing the code in Vercel invalidates every saved copy; devices are asked again on their next request.
 - **No password-manager copy.** The field is a masked text input, so the browser does not offer to save or auto-fill it.
-- **Never needed offline.** In Offline Mode, Bisaya audio goes only to the on-device models; nothing is sent to Chirp and the code is never requested. If a Chirp request fails because the network is unreachable, the app switches to Offline Mode immediately.
+- **Never needed offline.** In Offline Mode, audio in these languages goes only to the on-device models; nothing is sent to Chirp and the code is never requested. If a Chirp request fails because the network is unreachable, the app switches to Offline Mode immediately.
 
 Never build the code into the app (source, `VITE_*` variables or the bundle): the web app is public, so anyone could read it and make billable requests.
 

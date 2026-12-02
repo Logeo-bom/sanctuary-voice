@@ -68,6 +68,7 @@ export class DeepgramLiveWebSocket {
   private lastFlushedAt = 0;
   private lastChunkText = '';
   private isReconnecting = false;
+  private reconnectAttempts = 0;
   private accessToken = '';
 
   constructor(
@@ -418,6 +419,7 @@ export class DeepgramLiveWebSocket {
     customGlossary?: string[]
   ): Promise<void> {
     this.setLanguages(sourceLang, targetLang, customGlossary);
+    this.reconnectAttempts = 0; // Deliberate reconnect: start backoff fresh, not from a stale count.
     if (this.socket) {
       this.stopKeepAlive();
       try {
@@ -461,6 +463,13 @@ export class DeepgramLiveWebSocket {
     if (this.isReconnecting || !this.accessToken) return;
     this.isReconnecting = true;
     this.onStatusChange?.('reconnecting');
+    // Exponential backoff with jitter, capped at 15s. Deepgram being unreachable shouldn't become a
+    // tight 1.2s retry loop that burns battery and hammers the network during a live service; the
+    // App's 20s connectivity probe runs in parallel and will switch to the on-device engine so
+    // captions keep flowing while these retries space out. The counter resets on a clean connect.
+    const delay = Math.min(1200 * 2 ** this.reconnectAttempts, 15000);
+    const jitter = Math.floor(Math.random() * 400);
+    this.reconnectAttempts += 1;
     window.setTimeout(() => {
       if (!this.accessToken) {
         this.isReconnecting = false;
@@ -469,6 +478,7 @@ export class DeepgramLiveWebSocket {
       this.connect()
         .then(() => {
           this.isReconnecting = false;
+          this.reconnectAttempts = 0;
           this.onReconnected?.();
         })
         .catch(() => {
@@ -477,7 +487,7 @@ export class DeepgramLiveWebSocket {
             this.attemptReconnect();
           }
         });
-    }, 1200);
+    }, delay + jitter);
   }
 
   private async translateAndDetect(

@@ -185,6 +185,25 @@ const NLLB_LANG_CODES: Record<string, string> = {
   hu: 'hun_Latn',
   th: 'tha_Thai',
   he: 'heb_Hebr',
+  // Additional Philippine regional languages in FLORES-200
+  ilo: 'ilo_Latn',
+  war: 'war_Latn',
+  // African languages in FLORES-200
+  yo: 'yor_Latn',
+  ig: 'ibo_Latn',
+  ha: 'hau_Latn',
+  am: 'amh_Ethi',
+  zu: 'zul_Latn',
+  sn: 'sna_Latn',
+  // Asia / Pacific regional languages in FLORES-200
+  jv: 'jav_Latn',
+  su: 'sun_Latn',
+  ta: 'tam_Taml',
+  te: 'tel_Telu',
+  my: 'mya_Mymr',
+  km: 'khm_Khmr',
+  lo: 'lao_Laoo',
+  ne: 'npi_Deva',
 };
 
 interface NllbTranslationResult {

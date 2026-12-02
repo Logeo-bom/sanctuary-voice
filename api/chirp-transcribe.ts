@@ -48,6 +48,17 @@ const DEFAULT_CEBUANO_CHURCH_TERMS = [
   'kabubut-on', 'himaya', 'pagdayeg', 'pasalamat', 'pulong sa Dios',
 ];
 
+// Allowed Chirp 2 BCP-47 language codes for regional/local dialects not supported by Deepgram.
+// Kept inline (not imported from `src/`) so Vercel bundles `api/chirp-transcribe.ts` cleanly.
+const ALLOWED_CHIRP_LANGUAGE_CODES = new Set([
+  // Philippines
+  'ceb-PH', 'hil-PH', 'ilo-PH', 'war-PH', 'bik-PH', 'pam-PH',
+  // Africa
+  'sw-KE', 'yo-NG', 'ig-NG', 'ha-NG', 'am-ET', 'zu-ZA', 'sn-ZW',
+  // Asia / Pacific
+  'jv-ID', 'su-ID', 'ta-IN', 'te-IN', 'my-MM', 'km-KH', 'lo-LA', 'ne-NP',
+]);
+
 // Google's Speech Adaptation `phraseSets` has documented limits on phrase count/length per request;
 // keep the merged list comfortably under those so a bloated operator glossary can never cause the
 // whole recognize request to be rejected.
@@ -55,8 +66,9 @@ const MAX_ADAPTATION_PHRASES = 100;
 const MAX_PHRASE_LENGTH = 100;
 const ADAPTATION_BOOST = 10;
 
-export function buildAdaptationPhrases(glossaryTerms?: string[]): string[] {
-  const merged = [...DEFAULT_CEBUANO_CHURCH_TERMS, ...(Array.isArray(glossaryTerms) ? glossaryTerms : [])];
+export function buildAdaptationPhrases(glossaryTerms?: string[], languageCode = 'ceb-PH'): string[] {
+  const seedTerms = languageCode === 'ceb-PH' ? DEFAULT_CEBUANO_CHURCH_TERMS : [];
+  const merged = [...seedTerms, ...(Array.isArray(glossaryTerms) ? glossaryTerms : [])];
   const seen = new Set<string>();
   const result: string[] = [];
   for (const raw of merged) {
@@ -190,7 +202,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         audioBase64.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(audioBase64)) {
       return res.status(400).json({ error: 'Invalid or oversized audio.' });
     }
-    if (languageCode !== 'ceb-PH') {
+    if (!ALLOWED_CHIRP_LANGUAGE_CODES.has(languageCode)) {
       return res.status(400).json({ error: 'Unsupported language.' });
     }
 
@@ -207,7 +219,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const recognizeUrl = `https://${location}-speech.googleapis.com/v2/projects/${projectId}/locations/${location}/recognizers/_:recognize`;
 
-    const adaptationPhrases = buildAdaptationPhrases(glossaryTerms);
+    const adaptationPhrases = buildAdaptationPhrases(glossaryTerms, languageCode);
 
     function buildRecognizeConfig(withAdaptation: boolean) {
       return {

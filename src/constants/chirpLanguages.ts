@@ -11,7 +11,30 @@
  * in `App.tsx` or `deepgramLiveWebSocket.ts`.
  */
 export const CHIRP_LANGUAGE_MAP: Record<string, string> = {
+  // Philippines
   ceb: 'ceb-PH',
+  hil: 'hil-PH',
+  ilo: 'ilo-PH',
+  war: 'war-PH',
+  bik: 'bik-PH',
+  pam: 'pam-PH',
+  // Africa
+  sw: 'sw-KE',
+  yo: 'yo-NG',
+  ig: 'ig-NG',
+  ha: 'ha-NG',
+  am: 'am-ET',
+  zu: 'zu-ZA',
+  sn: 'sn-ZW',
+  // Asia / Pacific
+  jv: 'jv-ID',
+  su: 'su-ID',
+  ta: 'ta-IN',
+  te: 'te-IN',
+  my: 'my-MM',
+  km: 'km-KH',
+  lo: 'lo-LA',
+  ne: 'ne-NP',
 };
 
 /**

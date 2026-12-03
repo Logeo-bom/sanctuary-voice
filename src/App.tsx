@@ -102,6 +102,7 @@ import {
 import { apiUrl } from './config/apiBase';
 import { CaptionText } from './components/CaptionText';
 import { ScriptureMarker } from './components/ScriptureMarker';
+import { ServiceCompanionModal } from './components/ServiceCompanionModal';
 
 const AUTO_DETECT_OPTION: LanguagePickerExtraOption[] = [
   { code: 'auto', label: '✨ Auto-Detect (EN/EU)', keywords: 'auto detect automatic' },
@@ -341,6 +342,7 @@ export function App() {
   // non-technical operators (no cue for which one to use, or that one targets individual phones
   // while the other targets a projector/stream). Grouped under one plain-language entry point.
   const [isShareMenuOpen, setIsShareMenuOpen] = useState<boolean>(false);
+  const [isCompanionOpen, setIsCompanionOpen] = useState<boolean>(false);
   const captionShareSessionIdRef = useRef<string | null>(captionShareSessionId);
 
   const consecutiveFailuresRef = useRef<number>(0);
@@ -3216,6 +3218,22 @@ export function App() {
                       </span>
                     </span>
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsCompanionOpen(true);
+                      setIsShareMenuOpen(false);
+                    }}
+                    className="w-full text-left px-3 py-2.5 flex items-start gap-2.5 hover:bg-slate-800 transition cursor-pointer border-t border-slate-800"
+                  >
+                    <Sparkles className="w-4 h-4 text-indigo-400 mt-0.5 shrink-0" />
+                    <span>
+                      <span className="block text-xs font-semibold text-slate-100">Take-Home Companion</span>
+                      <span className="block text-[10px] text-slate-400 mt-0.5">
+                        A translated recap to keep and share — verses mentioned, highlights, and the full message.
+                      </span>
+                    </span>
+                  </button>
                 </div>
               )}
             </div>
@@ -3379,6 +3397,18 @@ export function App() {
           <CaptionShareQR
             shareUrl={buildListenerShareUrl(captionShareSessionId, targetLangCode)}
             onClose={() => setIsShareQrOpen(false)}
+          />
+        )}
+
+        {/* Take-Home Service Companion: translated recap built from the session's segments */}
+        {isCompanionOpen && (
+          <ServiceCompanionModal
+            segments={segments}
+            meta={{
+              sourceLanguageName: SUPPORTED_LANGUAGES.find((l) => l.code === speaker1SourceLang)?.name,
+              targetLanguageName: SUPPORTED_LANGUAGES.find((l) => l.code === targetLangCode)?.name,
+            }}
+            onClose={() => setIsCompanionOpen(false)}
           />
         )}
       </div>

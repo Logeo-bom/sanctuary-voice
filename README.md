@@ -215,6 +215,14 @@ access code, reconnect backoff, team test APK.
 * Signed release build and Google Play Store listing (remove the test-APK naming).
 * Rate limits, Google Cloud quotas, and billing alerts before production billing.
 * Broaden verified dialect coverage based on field results.
+* **Take-Home Service Companion** *(in progress)* — at the end of a service the visitor gets a
+  personal, translated recap on their phone: the sermon's key points, every Bible verse that was
+  quoted (built on the existing spoken-verse detection), and a shareable link to send to family.
+  Turns a one-time live caption into something they keep and share.
+* **CCLI Worship Lyrics** — integrate CCLI SongSelect so worship songs (which singing makes very
+  hard to transcribe) show official lyrics live, translated line-by-line beside the original, on
+  the congregation's phones via the existing Share QR. Depends on the church's CCLI license and
+  SongSelect API access.
 
 **💡 Later ideas (under consideration)**
 * Two-way conversation mode for face-to-face use (e.g. checkpoints, help desks): one tap to swap

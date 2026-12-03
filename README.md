@@ -1,7 +1,7 @@
 # SanctuaryVoice 🕊️
 
 > **Simultaneous Church Stage Voice Translator for Visitors & Congregations**  
-> *Built for the "Help a Million Churches" 1-Day Time-Boxed Engineering Sprint.*
+> *Started as the "Help a Million Churches" 1-Day Engineering Sprint — now in active refinement toward real-world church use.*
 
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-Vercel-success?style=for-the-badge&logo=vercel)](https://sanctuary-voice.vercel.app/)
 [![GitHub Repo](https://img.shields.io/badge/GitHub-Repository-blue?style=for-the-badge&logo=github)](https://github.com/jasonvelasquez1410/sanctuary-voice)
@@ -51,6 +51,32 @@ When visiting any church worldwide, a visitor brings their mobile phone, puts ea
 
 ---
 
+## ✨ Added Since the Sprint
+
+The app has grown well beyond the 1-day prototype. Highlights:
+
+* **66-Book Bible Lookup Drawer** — tap **📖 Bible** to search any passage, with book names in English, Cebuano, Tagalog, Spanish, Portuguese, French, German, and Korean.
+* **Spoken Verse Detection & Caption Markers** — when a preacher quotes a reference aloud (even without saying the numbers, for cues like Malachi 3:10), a 📖 marker appears in the captions and opens the passage on tap.
+* **20 New Regional Dialects + Mission Packs** via Google Chirp 2:
+  * **Philippines:** Hiligaynon, Ilocano, Waray, Bicolano, Kapampangan
+  * **Africa:** Swahili, Yoruba, Igbo, Hausa, Amharic, Zulu, Shona
+  * **Asia / Pacific:** Javanese, Sundanese, Tamil, Telugu, Burmese, Khmer, Lao, Nepali
+* **Searchable Language Picker** for both Speaker 1 and Translate To (50+ languages).
+* **Congregation Sharing** — Share QR (zero-install captions on each person's phone) and Broadcast Overlay (projector / livestream).
+* **Robust Offline Fallback** — three independent safety nets (instant offline event, a 20s cloud-health probe, and failure counters) switch to the on-device engine and recover automatically, shown as a **Cloud Mode / Offline Mode** badge. Reconnects use exponential backoff so a weak network doesn't drain battery.
+* **Operator Access Code for Chirp** — paid speech is protected by a code that is never built into the public app. See [`CHIRP_SECURITY.md`](./CHIRP_SECURITY.md).
+
+### Companion docs
+
+| Doc | Purpose |
+| :--- | :--- |
+| [`CLAUDE.md`](./CLAUDE.md) | Project context for any AI coding session (architecture, commands, conventions). |
+| [`SUNDAY_OPERATOR_CHECKLIST.md`](./SUNDAY_OPERATOR_CHECKLIST.md) | One-page guide for whoever runs the phone during a service. |
+| [`OFFLINE_FIELD_TEST.md`](./OFFLINE_FIELD_TEST.md) | 15-minute airplane-mode field test. |
+| [`CHIRP_SECURITY.md`](./CHIRP_SECURITY.md) | How the Chirp operator code works and is kept safe. |
+
+---
+
 ## 📱 User Interface & Feature Guide
 
 The app is built inside a clean, thumb-friendly Android phone interface:
@@ -58,7 +84,9 @@ The app is built inside a clean, thumb-friendly Android phone interface:
 | Control | Description |
 | :--- | :--- |
 | **Stage Demo (Yellow Button)** | Runs an instant dual-stage simulation (Southern US Preacher + Swiss French Interpreter over synth pad) in any target language without requiring microphone permissions. |
-| **Translate To (My Earphones)** | Pick from 12 languages (Tagalog, Norwegian, English, French, Spanish, German, Portuguese, Ukrainian, Korean, Swahili, Arabic, Mandarin). |
+| **Translate To (My Earphones)** | Pick from 50+ languages via a searchable picker (English, Tagalog, French, Spanish, German, Portuguese, Korean, Swahili, Arabic, Mandarin, and many more). |
+| **📖 Bible Button** | Opens the Quick Scripture Lookup drawer covering all 66 books. Spoken verse references are auto-detected and marked with a 📖 in the captions; tap to open the passage. |
+| **Share** | Share QR lets the congregation read captions in their own browser (no install); Broadcast Overlay feeds captions to a projector or livestream (OBS / ProPresenter). |
 | **All Voices / Speaker 1 / Translator 2** | Filter which stage voice you want to follow; muting the other voice automatically in your earphones. |
 | **2 Windows** | View both speakers translated simultaneously in split windows. |
 | **Audio ON / Text Only** | Toggles speech-to-speech in your earphones. |
@@ -72,12 +100,13 @@ The app is built inside a clean, thumb-friendly Android phone interface:
 
 | Technology | Role | Why We Chose It | Key Advantages |
 | :--- | :--- | :--- | :--- |
-| **Capacitor 7** | Mobile Native Runtime | Required for the "Android-first" mandate while enabling instant web testing for reviewers. | Unified codebase for Web + Android APK; native hardware bridge for `RECORD_AUDIO` and `FLAG_KEEP_SCREEN_ON`. |
+| **Capacitor 8** | Mobile Native Runtime | Required for the "Android-first" mandate while enabling instant web testing for reviewers. | Unified codebase for Web + Android APK; native hardware bridge for `RECORD_AUDIO` and `FLAG_KEEP_SCREEN_ON`. |
 | **React 19 + TypeScript** | Frontend UI Framework | Real-time state management for continuous audio streams, speaker tabs, and decibel meters. | Strict type safety for translation segments and DSP states; predictable component transitions; high modularity. |
 | **Vite 8** | Bundler & Dev Server | Fast iteration and sub-second builds essential for a 1-day engineering timebox. | Sub-second Hot Module Replacement (HMR); `--host` network flag for instant physical Android Wi-Fi testing. |
 | **Web Audio API (16kHz PCM)** | Acoustic DSP & Raw PCM Streaming | Native mobile audio APIs choke on distant loudspeakers, and WebM MediaRecorder breaks on WebSocket reconnects. | Hardware OS noise-gate bypass; custom `+2dB` to `+22dB` pre-amp gain; `90Hz` rumble filter; `280Hz` synth ducking; built-in phone mic auto-selection; raw 16kHz `linear16` PCM streaming. |
 | **Deepgram Nova-3 / Nova-2** | Real-Time Speech Recognition | Sub-second live streaming (~300ms) with multi-speaker stage diarization and live custom keyterm boosting. | Majority-vote speaker separation; confidence/hallucination gating; seamless mid-sermon language switching. |
 | **DeepL Neural Translation** | Primary Low-Latency NMT (~150ms) | Benchmark gold standard for nuanced, high-fidelity biblical and linguistic translation. | Preserves complex grammatical clause structures across European, Asian, and Latin American languages at ~150ms turnaround. |
+| **Google Chirp 2** | Regional-Dialect Speech Recognition | Deepgram has no acoustic model for Cebuano/Bisaya or many regional dialects. | Officially supports Cebuano and routes the 20 added dialects; mapped in `src/constants/chirpLanguages.ts`, served by `api/chirp-transcribe.ts`, gated by an operator access code. |
 | **Google Gemini 2.5 Flash** | Multimodal Fallback Translation | Direct multimodal audio processing for sermon contextual synthesis when WebSocket/REST fallback is engaged. | Native speaker diarization; dialect and theological terminology awareness; automatic failover safety net. |
 | **Offline Edge Engine** | Zero-Internet Sanctuary Fallback | Rural and missionary churches frequently face unstable or absent Wi-Fi/cellular connections. | Automatic `online`/`offline` detection with on-device speech recognition and built-in multilingual theological dictionary. |
 | **Edge Neural TTS Proxy** | Speech-to-Speech Output | Standard browser/OS voices sound robotic when speaking non-English translations. | Authentic native accents across all 12 languages; pitch preservation (`preservesPitch = true`); zero user configuration. |
@@ -107,16 +136,26 @@ To cover multimodal AI token and cloud streaming costs without complex recurring
 
 ## 🚀 Running Locally
 
-```powershell
+```bash
 # 1. Install dependencies
 npm install
 
 # 2. Start dev server (broadcasts to your Wi-Fi for mobile testing)
-npm.cmd run dev -- --host
+npm run dev -- --host
 
 # 3. Open in your browser
-http://localhost:5173/
+#    http://localhost:5173/
 ```
+
+Other useful commands:
+
+```bash
+npm run build          # type-check + production build
+npm test               # run the test suite (26 files, 159 tests)
+npm run lint           # oxlint
+```
+
+> On Windows PowerShell, use `npm.cmd` / `npx.cmd` in place of `npm` / `npx`.
 
 To test on a physical Android phone, connect to the same Wi-Fi network and open the IP address displayed in the terminal.
 
@@ -126,12 +165,18 @@ To test on a physical Android phone, connect to the same Wi-Fi network and open 
 
 ```powershell
 # Build web assets and sync to native Android project
-npm.cmd run build
-npx.cmd cap sync android
+npm run android:sync
 
-# Open in Android Studio to build APK or run on USB-connected device
-npx.cmd cap open android
+# Build the team test APK directly (no Android Studio needed)
+cd android && ./gradlew assembleDebug
+#   output: android/app/build/outputs/apk/debug/sanctuaryvoicetest.apk
+
+# Or open in Android Studio to build / run on a USB-connected device
+npm run android:open
 ```
+
+> Debug builds are named `sanctuaryvoicetest.apk` on purpose, for team testing before any Play
+> Store release. (On Windows PowerShell, use `npm.cmd` / `npx.cmd`.)
 
 ### Android SDK Setup (fixing "SDK location not found")
 
@@ -147,6 +192,34 @@ The `android/` Gradle project needs a local Android SDK — this isn't committed
    ```
    (or export `ANDROID_HOME`/`ANDROID_SDK_ROOT` as an environment variable instead).
 3. Verify with `cd android && ./gradlew assembleDebug`.
+
+---
+
+## 🗺️ Roadmap & Phases
+
+**✅ Phase 1 — Core prototype (done)**
+Live stage translation, speaker separation, acoustic DSP for weak PA systems, cloud + offline engines.
+
+**✅ Phase 2 — Depth & reach (done)**
+66-book Bible lookup, spoken verse detection with caption markers, 20 regional dialects via Chirp 2
+with mission packs, searchable language picker, congregation sharing (QR + overlay), Chirp operator
+access code, reconnect backoff, team test APK.
+
+**🔜 Phase 3 — Prove it in the field (in progress)**
+* Real-world test on a live or recorded Cebuano sermon (accuracy, latency, verse detection).
+* Confirm every new dialect code is actually supported by Chirp 2 when spoken.
+* Offline airplane-mode field test and battery/heat check over a full service.
+* Gather operator feedback using the Sunday checklist.
+
+**📋 Phase 4 — Release & hardening (planned)**
+* Signed release build and Google Play Store listing (remove the test-APK naming).
+* Rate limits, Google Cloud quotas, and billing alerts before production billing.
+* Broaden verified dialect coverage based on field results.
+
+**💡 Later ideas (under consideration)**
+* Two-way conversation mode for face-to-face use (e.g. checkpoints, help desks): one tap to swap
+  who is speaking, with a large split screen facing each person. Offline-capable via mission packs.
+* iOS build.
 
 ---
 

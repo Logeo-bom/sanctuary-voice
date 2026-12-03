@@ -16,6 +16,12 @@ export interface ServiceCompanionMeta {
   sourceLanguageName?: string;
   /** Language the recap is written in, e.g. "English". */
   targetLanguageName?: string;
+  /**
+   * The "Translate To" language code to build the recap in. When set, only segments translated to
+   * this language are included, so changing the target mid-service doesn't produce a mixed-language
+   * recap. When omitted, all segments are included.
+   */
+  targetLanguageCode?: string;
 }
 
 export interface CompanionTranscriptLine {
@@ -67,7 +73,11 @@ export function buildServiceCompanion(
   meta: ServiceCompanionMeta = {}
 ): ServiceCompanion {
   const kept = segments.filter(
-    (s) => !s.isFilteredOut && s.translatedText && s.translatedText.trim().length > 0
+    (s) =>
+      !s.isFilteredOut &&
+      s.translatedText &&
+      s.translatedText.trim().length > 0 &&
+      (!meta.targetLanguageCode || s.targetLanguageCode === meta.targetLanguageCode)
   );
 
   const date = meta.date ?? new Date();

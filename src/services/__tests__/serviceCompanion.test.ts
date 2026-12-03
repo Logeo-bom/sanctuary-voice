@@ -70,6 +70,26 @@ describe('buildServiceCompanion', () => {
     expect(c.keyPoints).toEqual([line]);
   });
 
+  it('includes only the selected target language when targetLanguageCode is set', () => {
+    const c = buildServiceCompanion(
+      [
+        seg({ translatedText: 'Grace to you.', targetLanguageCode: 'en', timestamp: 1 }),
+        seg({ translatedText: 'Gracia a vosotros.', targetLanguageCode: 'es', timestamp: 2 }),
+      ],
+      { targetLanguageCode: 'en' }
+    );
+    expect(c.transcript).toHaveLength(1);
+    expect(c.transcript[0].translatedText).toBe('Grace to you.');
+  });
+
+  it('includes all languages when no targetLanguageCode is given', () => {
+    const c = buildServiceCompanion([
+      seg({ translatedText: 'Grace to you.', targetLanguageCode: 'en', timestamp: 1 }),
+      seg({ translatedText: 'Gracia a vosotros.', targetLanguageCode: 'es', timestamp: 2 }),
+    ]);
+    expect(c.transcript).toHaveLength(2);
+  });
+
   it('uses provided meta for languages and date', () => {
     const c = buildServiceCompanion([seg({})], {
       date: new Date('2026-12-03T09:30:00'),

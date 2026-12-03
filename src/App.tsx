@@ -3407,6 +3407,7 @@ export function App() {
             meta={{
               sourceLanguageName: SUPPORTED_LANGUAGES.find((l) => l.code === speaker1SourceLang)?.name,
               targetLanguageName: SUPPORTED_LANGUAGES.find((l) => l.code === targetLangCode)?.name,
+              targetLanguageCode: targetLangCode,
             }}
             onClose={() => setIsCompanionOpen(false)}
           />

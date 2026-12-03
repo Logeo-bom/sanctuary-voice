@@ -16,37 +16,35 @@ describe('App Live Teleprompter & Stage Controls', () => {
     expect(screen.getByText(/Tap to Listen/i)).toBeInTheDocument();
   });
 
-  it('allows switching display styles between Live, Continuous, and Cards', async () => {
+  it('allows switching display styles between Reading and Review, and remembers the choice', async () => {
     await act(async () => {
       render(<App />);
     });
-    
-    // Check reading mode switchers by title
-    const liveBtn = screen.getByTitle(/Focused Live Teleprompter for active speaker/i);
-    const continuousBtn = screen.getByTitle(/Continuous live transcript flow/i);
-    const cardsBtn = screen.getByTitle(/Individual segment cards/i);
 
-    expect(liveBtn).toBeInTheDocument();
-    expect(continuousBtn).toBeInTheDocument();
-    expect(cardsBtn).toBeInTheDocument();
+    const readingBtn = screen.getByTitle(/Reading view/i);
+    const reviewBtn = screen.getByTitle(/Review view/i);
 
-    // Click Live Mode and verify active highlight class
+    expect(readingBtn).toBeInTheDocument();
+    expect(reviewBtn).toBeInTheDocument();
+    // The removed "Live" teleprompter mode should no longer be offered.
+    expect(screen.queryByTitle(/Teleprompter/i)).not.toBeInTheDocument();
+
+    // Reading is the default.
+    expect(readingBtn).toHaveClass('bg-sky-500');
+
+    // Switch to Review and verify active highlight + persistence.
     await act(async () => {
-      fireEvent.click(liveBtn);
+      fireEvent.click(reviewBtn);
     });
-    expect(liveBtn).toHaveClass('bg-sky-500');
+    expect(reviewBtn).toHaveClass('bg-sky-500');
+    expect(localStorage.getItem('sanctuary_voice_display_style_v1')).toBe('cards');
 
-    // Click Cards Mode and verify active highlight class
+    // Switch back to Reading.
     await act(async () => {
-      fireEvent.click(cardsBtn);
+      fireEvent.click(readingBtn);
     });
-    expect(cardsBtn).toHaveClass('bg-sky-500');
-
-    // Click Continuous Mode and verify active highlight class
-    await act(async () => {
-      fireEvent.click(continuousBtn);
-    });
-    expect(continuousBtn).toHaveClass('bg-sky-500');
+    expect(readingBtn).toHaveClass('bg-sky-500');
+    expect(localStorage.getItem('sanctuary_voice_display_style_v1')).toBe('continuous');
   });
 
   it('opens and closes the Voice Channel selection bottom sheet', async () => {

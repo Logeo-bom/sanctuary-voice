@@ -30,6 +30,7 @@ import {
   WifiOff,
   QrCode,
   Flag,
+  Info,
 } from 'lucide-react';
 import { App as CapApp } from '@capacitor/app';
 import type {
@@ -102,6 +103,7 @@ import {
 import { apiUrl } from './config/apiBase';
 import { CaptionText } from './components/CaptionText';
 import { ScriptureMarker } from './components/ScriptureMarker';
+import { ScriptureText } from './components/ScriptureText';
 import { ServiceCompanionModal } from './components/ServiceCompanionModal';
 
 const AUTO_DETECT_OPTION: LanguagePickerExtraOption[] = [
@@ -116,6 +118,7 @@ const STORAGE_KEY_SOURCE_LANG = 'sanctuary_voice_source_lang_v1';
 const STORAGE_KEY_TARGET_LANG = 'sanctuary_voice_target_lang_v1';
 const STORAGE_KEY_CHURCH_GLOSSARY = 'sanctuary_voice_church_glossary_v1';
 const STORAGE_KEY_DISPLAY_STYLE = 'sanctuary_voice_display_style_v1';
+const STORAGE_KEY_MODE_HELP_SEEN = 'sanctuary_voice_mode_help_seen_v1';
 
 // Caption display modes. "continuous" (shown as "Reading") is the flowing live transcript;
 // "cards" (shown as "Review") shows each caption separately with its original text and 📖 markers.
@@ -250,6 +253,25 @@ export function App() {
       // Storage unavailable (private mode); the choice just won't persist.
     }
   }, [displayStyle]);
+
+  // First-time helper explaining the Reading/Review modes and tappable verses. Auto-shows once,
+  // then stays available behind the (i) button. Tooltips don't work on touch, so this is how a
+  // first-time operator learns what the controls do.
+  const [isModeHelpOpen, setIsModeHelpOpen] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(STORAGE_KEY_MODE_HELP_SEEN) !== '1';
+    } catch {
+      return true;
+    }
+  });
+  const dismissModeHelp = () => {
+    setIsModeHelpOpen(false);
+    try {
+      localStorage.setItem(STORAGE_KEY_MODE_HELP_SEEN, '1');
+    } catch {
+      // ignore
+    }
+  };
 
   // Simple 1-tap Back-Row Boost: 'normal' (+2dB) | 'pew' (+12dB) | 'back-row' (+22dB)
   const [boostPreset, setBoostPreset] = useState<'normal' | 'pew' | 'back-row'>('pew');
@@ -1936,7 +1958,11 @@ export function App() {
                       title="Tap to speak this sentence in earphones"
                     >
                       <span className="font-semibold text-white">
-                        <CaptionText text={seg.translatedText} isUncertain={seg.isUncertain} />
+                        <CaptionText
+                          text={seg.translatedText}
+                          isUncertain={seg.isUncertain}
+                          onOpenScripture={(ref) => void openScriptureRef(ref)}
+                        />
                       </span>
                       {seg.scriptureRef && (
                         <ScriptureMarker scriptureRef={seg.scriptureRef} onOpen={(ref) => void openScriptureRef(ref)} />
@@ -1945,7 +1971,7 @@ export function App() {
                         <span
                           className={`block not-italic text-slate-400/90 italic ${originalTextSizeClass} font-normal mt-0.5 group-hover:text-slate-300`}
                         >
-                          “{seg.originalText}”
+                          “<ScriptureText text={seg.originalText} onOpen={(ref) => void openScriptureRef(ref)} />”
                         </span>
                       )}
                     </span>
@@ -2042,7 +2068,7 @@ export function App() {
 
         {showOriginalText && (
           <p className={`text-slate-400 mb-1.5 italic ${originalTextSizeClass}`}>
-            “{seg.originalText}”
+            “<ScriptureText text={seg.originalText} onOpen={(ref) => void openScriptureRef(ref)} />”
           </p>
         )}
 
@@ -2051,7 +2077,11 @@ export function App() {
             compact ? 'text-base' : textSizeClass
           } font-semibold text-white leading-snug`}
         >
-          <CaptionText text={seg.translatedText} isUncertain={seg.isUncertain} />
+          <CaptionText
+            text={seg.translatedText}
+            isUncertain={seg.isUncertain}
+            onOpenScripture={(ref) => void openScriptureRef(ref)}
+          />
           {seg.scriptureRef && (
             <ScriptureMarker scriptureRef={seg.scriptureRef} onOpen={(ref) => void openScriptureRef(ref)} />
           )}
@@ -2508,32 +2538,45 @@ export function App() {
 
         {/* Reading Controls Toolbar: Reading vs Review, Original Language Toggle, Font Size */}
         <div className="px-3.5 py-1.5 bg-slate-950/80 border-b border-slate-900/80 flex items-center justify-between text-[11px] text-slate-400 shrink-0">
-          <div className="flex items-center gap-1 bg-slate-900/90 p-0.5 rounded-lg border border-slate-800">
+          <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1 bg-slate-900/90 p-0.5 rounded-lg border border-slate-800">
+              <button
+                type="button"
+                onClick={() => setDisplayStyle('continuous')}
+                className={`px-2 py-0.5 rounded-md text-[10px] font-semibold flex items-center gap-1 transition cursor-pointer ${
+                  displayStyle === 'continuous'
+                    ? 'bg-sky-500 text-slate-950 shadow-sm'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+                title="Reading view: the live translation as a flowing transcript"
+              >
+                <AlignLeft className="w-3 h-3" />
+                Reading
+              </button>
+              <button
+                type="button"
+                onClick={() => setDisplayStyle('cards')}
+                className={`px-2 py-0.5 rounded-md text-[10px] font-semibold flex items-center gap-1 transition cursor-pointer ${
+                  displayStyle === 'cards'
+                    ? 'bg-sky-500 text-slate-950 shadow-sm'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+                title="Review view: each caption as a card with its original text and verse links"
+              >
+                <LayoutGrid className="w-3 h-3" />
+                Review
+              </button>
+            </div>
             <button
               type="button"
-              onClick={() => setDisplayStyle('continuous')}
-              className={`px-2 py-0.5 rounded-md text-[10px] font-semibold flex items-center gap-1 transition cursor-pointer ${
-                displayStyle === 'continuous'
-                  ? 'bg-sky-500 text-slate-950 shadow-sm'
-                  : 'text-slate-400 hover:text-slate-200'
+              onClick={() => setIsModeHelpOpen((prev) => !prev)}
+              className={`p-1 rounded-md transition cursor-pointer ${
+                isModeHelpOpen ? 'text-sky-300' : 'text-slate-500 hover:text-slate-300'
               }`}
-              title="Reading view: the live translation as a flowing transcript"
+              title="What do Reading and Review do?"
+              aria-label="Explain the Reading and Review modes"
             >
-              <AlignLeft className="w-3 h-3" />
-              Reading
-            </button>
-            <button
-              type="button"
-              onClick={() => setDisplayStyle('cards')}
-              className={`px-2 py-0.5 rounded-md text-[10px] font-semibold flex items-center gap-1 transition cursor-pointer ${
-                displayStyle === 'cards'
-                  ? 'bg-sky-500 text-slate-950 shadow-sm'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-              title="Review view: each caption as a card with its original text and verse links"
-            >
-              <LayoutGrid className="w-3 h-3" />
-              Review
+              <Info className="w-3.5 h-3.5" />
             </button>
           </div>
 
@@ -2583,6 +2626,27 @@ export function App() {
             </div>
           </div>
         </div>
+
+        {/* First-time / (i) helper explaining the two caption modes and tappable verses */}
+        {isModeHelpOpen && (
+          <div className="mx-3.5 mt-2 bg-slate-900/95 border border-sky-500/30 rounded-xl px-3 py-2 text-[11px] text-slate-300 flex items-start gap-2 shadow-lg animate-in fade-in duration-150">
+            <Info className="w-3.5 h-3.5 text-sky-400 mt-0.5 shrink-0" />
+            <div className="flex-1 leading-snug">
+              <span className="font-semibold text-slate-100">Reading</span> shows the translation as a
+              live flowing transcript. <span className="font-semibold text-slate-100">Review</span>{' '}
+              shows each line as a card to scroll back through. In both, tap a{' '}
+              <span className="text-amber-300 font-semibold">📖 verse</span> to open the passage.
+            </div>
+            <button
+              type="button"
+              onClick={dismissModeHelp}
+              className="text-slate-400 hover:text-white shrink-0"
+              aria-label="Dismiss"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
 
         {/* Quick Bible Lookup Drawer (toggled via the 📖 Bible button) */}
         {isScriptureFinderOpen && (

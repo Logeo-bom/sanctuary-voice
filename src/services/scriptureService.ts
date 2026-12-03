@@ -407,3 +407,69 @@ export function detectScriptureInClip(currentTexts: string[], previousTexts: str
   }
   return null;
 }
+
+/** One run of caption text: either plain text, or a tappable scripture reference. */
+export interface ScriptureTextPart {
+  text: string;
+  ref?: ScriptureReference;
+}
+
+let aliasMatcherCache: { regex: RegExp; aliasToBook: Map<string, string> } | null = null;
+function getAliasMatcher(): { regex: RegExp; aliasToBook: Map<string, string> } {
+  if (aliasMatcherCache) return aliasMatcherCache;
+  const aliasToBook = new Map<string, string>();
+  const aliases: string[] = [];
+  for (const [book, bookAliases] of Object.entries(BIBLE_BOOKS)) {
+    for (const alias of bookAliases) {
+      aliasToBook.set(alias.toLowerCase(), book);
+      aliases.push(alias);
+    }
+  }
+  // Longest aliases first so "1 john" wins over "john" where both could match.
+  aliases.sort((a, b) => b.length - a.length);
+  const escaped = aliases.map((a) => a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const regex = new RegExp(
+    `(?<![\\p{L}\\p{N}])(${escaped.join('|')})\\s*(\\d{1,3})\\s*[:.]\\s*(\\d{1,3})(?:\\s*[-–~]\\s*(\\d{1,3}))?`,
+    'giu'
+  );
+  aliasMatcherCache = { regex, aliasToBook };
+  return aliasMatcherCache;
+}
+
+/**
+ * Splits caption text into plain runs and tappable scripture references, so a reference written
+ * inside the caption itself (e.g. "John 3:16") can be tapped to open the passage - complementing
+ * the separate 📖 marker. Conservative on purpose: it only links literal "Book chapter:verse"
+ * forms (digits with a : or . separator) found verbatim in this exact text, so it never shifts or
+ * mangles the caption. Spoken forms the app detects are still covered by the 📖 marker.
+ */
+export function linkifyScripture(text: string): ScriptureTextPart[] {
+  if (!text) return [{ text: text || '' }];
+  const { regex, aliasToBook } = getAliasMatcher();
+  regex.lastIndex = 0;
+  const parts: ScriptureTextPart[] = [];
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(text)) !== null) {
+    const book = aliasToBook.get(match[1].toLowerCase());
+    const chapter = parseInt(match[2], 10);
+    const verseStart = parseInt(match[3], 10);
+    const verseEnd = match[4] ? parseInt(match[4], 10) : undefined;
+    if (!book || !(chapter > 0) || !(verseStart > 0)) continue;
+    if (match.index > lastIndex) parts.push({ text: text.slice(lastIndex, match.index) });
+    parts.push({
+      text: match[0],
+      ref: {
+        rawMatch: match[0],
+        book,
+        chapter,
+        verseStart,
+        ...(verseEnd && verseEnd > verseStart ? { verseEnd } : {}),
+      },
+    });
+    lastIndex = match.index + match[0].length;
+  }
+  if (lastIndex < text.length) parts.push({ text: text.slice(lastIndex) });
+  if (parts.length === 0) parts.push({ text });
+  return parts;
+}

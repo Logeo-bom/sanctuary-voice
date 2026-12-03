@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BIBLE_BOOKS, detectScriptureInClip, detectScriptureReferences, scriptureRefKey } from '../scriptureService';
+import { BIBLE_BOOKS, detectScriptureInClip, detectScriptureReferences, linkifyScripture, scriptureRefKey } from '../scriptureService';
 
 describe('scriptureService (66 Books + Multilingual & Thematic Detection)', () => {
   it('includes all 66 canonical books of the Old and New Testaments', () => {
@@ -87,5 +87,49 @@ describe('references split across two caption clips', () => {
   it('prefers a reference found in the new clip on its own', () => {
     const ref = detectScriptureInClip(['Roma 8:28'], ['Juan kapitulo tres']);
     expect(ref && scriptureRefKey(ref)).toBe('Romans 8:28');
+  });
+});
+
+describe('linkifyScripture (tappable inline references)', () => {
+  it('splits a literal reference out of surrounding text', () => {
+    const parts = linkifyScripture('As it says in John 3:16, God loves us.');
+    expect(parts).toHaveLength(3);
+    expect(parts[0].ref).toBeUndefined();
+    expect(parts[0].text).toBe('As it says in ');
+    expect(parts[1].ref).toMatchObject({ book: 'John', chapter: 3, verseStart: 16 });
+    expect(parts[1].text).toBe('John 3:16');
+    expect(parts[2].text).toBe(', God loves us.');
+  });
+
+  it('links a verse range', () => {
+    const parts = linkifyScripture('Read Romans 8:28-30 today');
+    const ref = parts.find((p) => p.ref)?.ref;
+    expect(ref).toMatchObject({ book: 'Romans', chapter: 8, verseStart: 28, verseEnd: 30 });
+  });
+
+  it('prefers the longer book name (1 John over John)', () => {
+    const parts = linkifyScripture('See 1 John 2:1 now');
+    const ref = parts.find((p) => p.ref)?.ref;
+    expect(ref).toMatchObject({ book: '1 John', chapter: 2, verseStart: 1 });
+  });
+
+  it('links multiple references in one line', () => {
+    const parts = linkifyScripture('John 3:16 and Psalms 23:1');
+    const refs = parts.filter((p) => p.ref).map((p) => p.ref!.book);
+    expect(refs).toEqual(['John', 'Psalms']);
+  });
+
+  it('returns the text unchanged when there is no reference', () => {
+    const parts = linkifyScripture('Grace and peace to you all.');
+    expect(parts).toEqual([{ text: 'Grace and peace to you all.' }]);
+  });
+
+  it('does not link a plain number without a book', () => {
+    const parts = linkifyScripture('We sang for 3:16 minutes.');
+    expect(parts.every((p) => !p.ref)).toBe(true);
+  });
+
+  it('handles empty text safely', () => {
+    expect(linkifyScripture('')).toEqual([{ text: '' }]);
   });
 });

@@ -227,6 +227,10 @@ access code, reconnect backoff, team test APK.
 **💡 Later ideas (under consideration)**
 * Two-way conversation mode for face-to-face use (e.g. checkpoints, help desks): one tap to swap
   who is speaking, with a large split screen facing each person. Offline-capable via mission packs.
+* **Cast-to-screen captions.** Today "Send to Screen/Stream" is a transparent overlay URL meant for
+  OBS/ProPresenter or a browser on the screen's computer — not a direct cast. Add a simple
+  full-screen caption page the operator can cast straight to a sanctuary TV (Chromecast / tab cast),
+  with no OBS or separate computer needed.
 * iOS build.
 * **Auto-updating APK.** Today the APK bundles its web assets (`webDir: 'dist'`), so it does not
   pull new code from Vercel — the website updates itself via a service-worker banner, but the APK

@@ -178,6 +178,17 @@ npm run android:open
 > Debug builds are named `sanctuaryvoicetest.apk` on purpose, for team testing before any Play
 > Store release. (On Windows PowerShell, use `npm.cmd` / `npx.cmd`.)
 
+### Get the APK without a local build (GitHub Actions)
+
+Every push to `main` builds the APK in the cloud — no Android SDK or Mac needed. To download it:
+
+1. Open the repo's **Actions** tab → the latest **Build Android APK** run.
+2. Under **Artifacts**, download **`sanctuaryvoicetest`** (a zip containing `sanctuaryvoicetest.apk`).
+
+You can also run it on demand: **Actions → Build Android APK → Run workflow**. The workflow is
+`.github/workflows/build-apk.yml` (JDK 21, Android SDK 36, Node 22); it runs the tests first, then
+builds and uploads the APK.
+
 ### Android SDK Setup (fixing "SDK location not found")
 
 The `android/` Gradle project needs a local Android SDK — this isn't committed to git since the path differs per machine. If a build fails with an SDK-location error:

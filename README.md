@@ -220,6 +220,11 @@ access code, reconnect backoff, team test APK.
 * Two-way conversation mode for face-to-face use (e.g. checkpoints, help desks): one tap to swap
   who is speaking, with a large split screen facing each person. Offline-capable via mission packs.
 * iOS build.
+* **Auto-updating APK.** Today the APK bundles its web assets (`webDir: 'dist'`), so it does not
+  pull new code from Vercel — the website updates itself via a service-worker banner, but the APK
+  must be rebuilt and reinstalled for each change. Option: point Capacitor at the live site so the
+  installed app updates like the website. Trade-off: weaker offline robustness, so weigh it against
+  the field-use requirement before adopting.
 
 ---
 

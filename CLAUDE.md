@@ -89,6 +89,10 @@ team testing before any Play Store release. Remove that block before a Play Stor
   probe needs 2 consecutive failures (~40s) before pulling a working session offline, so one blip
   doesn't flap it. The probe measures reachability, not HTTP success (a 403 still counts as
   reachable) — see the comment on `probeCloudConnectivity` in `src/utils/cloudHealth.ts`.
+- Real-time audio coaching (`src/utils/audioCoach.ts`): while listening, the live meter + caption
+  gap drive a plain-language tip to raise Distance Boost (faint speech staying under the caption
+  gate) or lower it (sustained clipping). The capture taps post-pre-amp, so Distance Boost really
+  does lift a quiet/distant speaker into transcription.
 - Session recovery (`src/services/sessionRecovery.ts`) offers a one-tap "Resume previous session?"
   after a crash/reload. It validates the snapshot's languages against the current build and drops
   any that reference a removed/unsupported language, so it can never resume into a dead code.

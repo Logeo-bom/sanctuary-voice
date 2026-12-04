@@ -101,6 +101,7 @@ import {
   clearSessionSnapshot,
 } from './services/sessionRecovery';
 import { probeCloudConnectivity } from './utils/cloudHealth';
+import { evaluateAudioCoach, type AudioCoach } from './utils/audioCoach';
 import { CaptionText } from './components/CaptionText';
 import { ScriptureMarker } from './components/ScriptureMarker';
 import { ScriptureText } from './components/ScriptureText';
@@ -328,6 +329,12 @@ export function App() {
   const [isFocusMode, setIsFocusMode] = useState<boolean>(false);
   const [isFinishingQueue, setIsFinishingQueue] = useState<boolean>(false);
   const [errorNotice, setErrorNotice] = useState<string | null>(null);
+  // Real-time audio coaching (raise/lower Distance Boost) derived from the live meter + caption gap.
+  const [audioCoach, setAudioCoach] = useState<AudioCoach | null>(null);
+  const meterRef = useRef<AudioMeterSnapshot | null>(null);
+  const lastCaptionAtRef = useRef<number>(0);
+  const clipStartRef = useRef<number>(0);
+  const coachSnoozedUntilRef = useRef<number>(0);
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
   const [isVoiceSelectorOpen, setIsVoiceSelectorOpen] = useState<boolean>(false);
   const [activeScripture, setActiveScripture] = useState<ScriptureData | null>(null);
@@ -772,7 +779,52 @@ export function App() {
 
   useEffect(() => {
     feedEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    // Record when the most recent caption arrived, for the "too quiet to caption" coaching below.
+    if (segments.length > 0) lastCaptionAtRef.current = Date.now();
   }, [segments.length]);
+
+  // Keep the latest meter snapshot in a ref (without re-subscribing the coaching interval each
+  // frame) and track how long the signal has been clipping continuously.
+  useEffect(() => {
+    meterRef.current = meter;
+    if (meter.isClipping) {
+      if (clipStartRef.current === 0) clipStartRef.current = Date.now();
+    } else {
+      clipStartRef.current = 0;
+    }
+  }, [meter]);
+
+  // Real-time audio coaching: while listening, every 2s turn the meter + caption gap into a single
+  // plain-language suggestion (raise/lower Distance Boost). Resets cleanly when listening stops.
+  useEffect(() => {
+    if (!isListening) {
+      setAudioCoach(null);
+      return;
+    }
+    lastCaptionAtRef.current = Date.now();
+    clipStartRef.current = 0;
+    coachSnoozedUntilRef.current = 0;
+
+    const evaluate = () => {
+      const now = Date.now();
+      if (now < coachSnoozedUntilRef.current) return;
+      const m = meterRef.current;
+      if (!m) return;
+      const next = evaluateAudioCoach({
+        isListening: true,
+        rmsDb: m.rmsDb,
+        clippingSustained: clipStartRef.current > 0 && now - clipStartRef.current > 1500,
+        msSinceLastCaption: now - lastCaptionAtRef.current,
+        boostPreset,
+        boostDb: audioConfig.preAmpGainDb,
+      });
+      setAudioCoach((prev) => (prev?.kind === next?.kind && prev?.message === next?.message ? prev : next));
+    };
+
+    evaluate();
+    const intervalId = window.setInterval(evaluate, 2000);
+    return () => window.clearInterval(intervalId);
+  }, [isListening, boostPreset, audioConfig.preAmpGainDb]);
 
   // Update Speaker 1 badge language when user changes Speaker 1 dropdown
   const handleChangeSpeaker1Language = (newLangCode: string) => {
@@ -2875,6 +2927,33 @@ export function App() {
                 Switch to Mic (Room)
               </button>
             )}
+          </div>
+        )}
+
+        {/* Real-time audio coaching (raise/lower Distance Boost). Lower priority than a hard error. */}
+        {audioCoach && !errorNotice && isListening && (
+          <div
+            className={`mx-4 mt-2 p-2.5 rounded-xl border text-[11px] flex items-start justify-between gap-2 shadow-sm animate-in fade-in duration-150 ${
+              audioCoach.kind === 'clipping'
+                ? 'bg-orange-500/15 border-orange-500/30 text-orange-200'
+                : 'bg-amber-500/15 border-amber-500/30 text-amber-200'
+            }`}
+          >
+            <span className="leading-snug flex-1">
+              {audioCoach.kind === 'clipping' ? '🔊 ' : '🎙️ '}
+              {audioCoach.message}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setAudioCoach(null);
+                coachSnoozedUntilRef.current = Date.now() + 60000;
+              }}
+              className="font-bold px-1 hover:text-white shrink-0 cursor-pointer opacity-80"
+              aria-label="Dismiss audio tip"
+            >
+              ✕
+            </button>
           </div>
         )}
 

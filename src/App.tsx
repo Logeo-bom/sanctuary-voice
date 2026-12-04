@@ -121,6 +121,7 @@ const STORAGE_KEY_TARGET_LANG = 'sanctuary_voice_target_lang_v1';
 const STORAGE_KEY_CHURCH_GLOSSARY = 'sanctuary_voice_church_glossary_v1';
 const STORAGE_KEY_DISPLAY_STYLE = 'sanctuary_voice_display_style_v1';
 const STORAGE_KEY_MODE_HELP_SEEN = 'sanctuary_voice_mode_help_seen_v1';
+const STORAGE_KEY_QUICKSTART_SEEN = 'sanctuary_voice_quickstart_seen_v1';
 
 // Caption display modes. "continuous" (shown as "Reading") is the flowing live transcript;
 // "cards" (shown as "Review") shows each caption separately with its original text and 📖 markers.
@@ -258,6 +259,25 @@ export function App() {
     setIsModeHelpOpen(false);
     try {
       localStorage.setItem(STORAGE_KEY_MODE_HELP_SEEN, '1');
+    } catch {
+      // ignore
+    }
+  };
+
+  // First-run Quick Start: a one-time, dismissible orientation card for a brand-new operator who
+  // opens the app cold (so they aren't dependent on the external Sunday checklist). Shown once per
+  // device; re-openable any time from the ⓘ next to the title.
+  const [isQuickStartOpen, setIsQuickStartOpen] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(STORAGE_KEY_QUICKSTART_SEEN) !== '1';
+    } catch {
+      return true;
+    }
+  });
+  const dismissQuickStart = () => {
+    setIsQuickStartOpen(false);
+    try {
+      localStorage.setItem(STORAGE_KEY_QUICKSTART_SEEN, '1');
     } catch {
       // ignore
     }
@@ -2265,6 +2285,15 @@ export function App() {
             <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-sky-950/80 border border-sky-800/60 text-sky-300 font-medium">
               Sanctuary Net
             </span>
+            <button
+              type="button"
+              onClick={() => setIsQuickStartOpen(true)}
+              className="w-4 h-4 rounded-full bg-slate-800 border border-slate-700 text-slate-400 hover:text-white text-[10px] font-bold flex items-center justify-center transition cursor-pointer"
+              title="Quick Start guide"
+              aria-label="Open Quick Start guide"
+            >
+              ?
+            </button>
           </div>
 
           <div className="flex items-center gap-1.5">
@@ -3522,6 +3551,53 @@ export function App() {
             }}
             onClose={() => setIsCompanionOpen(false)}
           />
+        )}
+
+        {/* First-run Quick Start: one-time orientation for a cold operator. Re-open via ⓘ by title. */}
+        {isQuickStartOpen && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4"
+            onClick={dismissQuickStart}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Quick start"
+          >
+            <div
+              className="w-full max-w-sm rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl p-5 animate-in fade-in zoom-in-95 duration-150"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center gap-2 mb-1">
+                <span className="text-xl">🕊️</span>
+                <h2 className="text-base font-bold text-white">Quick Start</h2>
+              </div>
+              <p className="text-[12px] text-slate-400 mb-4">Four steps to start captioning a service.</p>
+              <ol className="space-y-3 mb-5">
+                {[
+                  <>Set <span className="font-semibold text-sky-300">Speaker 1</span> to the language the preacher speaks (e.g. Cebuano).</>,
+                  <>Set <span className="font-semibold text-sky-300">Translate To</span> to the language the audience needs — the translated voice plays into earphones.</>,
+                  <>Place the phone where it clearly hears the PA. If captions are faint, raise <span className="font-semibold text-sky-300">Distance Boost</span>.</>,
+                  <>Tap the <span className="font-semibold text-sky-300">microphone</span> to start. Captions appear in a second or two. Use <span className="font-semibold text-sky-300">Share → QR</span> so the audience reads on their own phones.</>,
+                ].map((step, i) => (
+                  <li key={i} className="flex gap-3 text-[13px] leading-snug text-slate-200">
+                    <span className="shrink-0 w-6 h-6 rounded-full bg-sky-500 text-slate-950 font-bold text-xs flex items-center justify-center">
+                      {i + 1}
+                    </span>
+                    <span>{step}</span>
+                  </li>
+                ))}
+              </ol>
+              <p className="text-[11px] text-slate-500 mb-4">
+                Tip: before a service, run the 2-minute self-test — say a test line and confirm a caption appears.
+              </p>
+              <button
+                type="button"
+                onClick={dismissQuickStart}
+                className="w-full py-2.5 rounded-xl bg-sky-500 text-slate-950 font-bold text-sm hover:bg-sky-400 transition cursor-pointer"
+              >
+                Got it — let's go
+              </button>
+            </div>
+          </div>
         )}
       </div>
     </div>

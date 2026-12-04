@@ -1,8 +1,9 @@
 # Sunday Operator Checklist
 
 One page for whoever runs Sanctuary Voice on the phone during a service. Follow it top to bottom.
-Keep it simple: if something looks wrong, the two fixes that solve almost everything are **restart
-the app** and **switch to Offline Mode** (see Troubleshooting).
+Keep it simple: most on-screen messages are the app handling things for you — check **"What the
+screen might say"** below before doing anything. Only if it's truly stuck, the two fixes that solve
+almost everything are **restart the app** and letting it fall back to **Offline Mode**.
 
 ---
 
@@ -26,6 +27,17 @@ the app** and **switch to Offline Mode** (see Troubleshooting).
 - [ ] Turn **Do Not Disturb on** so calls and notifications don't interrupt.
 - [ ] Place the phone where it clearly hears the PA — near a speaker or with a stable mic feed.
       A quiet or muffled signal is the #1 cause of bad captions.
+
+## 2-minute self-test (do this BEFORE people arrive — while there's still time to fix things)
+
+- [ ] Tap the **microphone**. Say a full test sentence in the preacher's language (e.g. a Cebuano
+      line). Within a second or two a caption **and** its translation should appear.
+- [ ] Watch the **dB reading / green indicator** move while you speak. If it barely moves, the phone
+      isn't hearing well — move it closer or raise **Distance Boost** (Normal → Pew → Back-row).
+- [ ] If a **🎙️ "too quiet"** or **🔊 "clipping"** tip appears, follow it (raise or lower Distance
+      Boost) until captions come cleanly. That tip is the app coaching you to the right level.
+- [ ] Open **Share → Share QR**, scan it with a second phone, and confirm your test caption shows up
+      there too. Then tap **Stop**. You've now proven the whole chain end to end.
 
 ## Starting captions
 
@@ -52,6 +64,25 @@ the app** and **switch to Offline Mode** (see Troubleshooting).
 - [ ] If the phone will be handed to someone else, **Settings → Chirp access code → Forget code**.
 
 ---
+
+## What the screen might say — and what to do
+
+Most messages are the app handling things for you. **Don't restart for the "normal" ones** — a
+needless restart mid-sermon loses more than it fixes.
+
+| Message on screen | Normal or action? | What to do |
+|---|---|---|
+| **Offline Mode** badge | ✅ Normal | The backup took over. Captions continue on-device; it returns to Cloud Mode on its own. |
+| **Listening — waiting for speech…** | ✅ Normal | It's on, just no voice yet. If it stays, move closer or raise Distance Boost. |
+| **🎙️ too quiet — raise the Distance Boost** | ⚠️ Act | Tap Distance Boost up a step (or move closer). The app is telling you it can't hear well enough to caption. |
+| **🔊 clipping / too loud — lower the Distance Boost** | ⚠️ Act | Tap Distance Boost down a step. Too loud distorts the audio and hurts accuracy. |
+| **Microphone disconnected — reconnecting…** | ✅ Normal (wait) | The app is re-grabbing the mic by itself. Give it a few seconds. |
+| **Microphone disconnected — tap the microphone to resume** | ⚠️ Act | Auto-reconnect didn't work. Check the mic (wireless battery/range, cable, a phone call), then tap the mic. |
+| **reconnecting…** (connection) | ✅ Normal | Wait ~20s; it switches to Offline Mode on its own and keeps captioning. |
+| Chirp **code card** above the controls | ⚠️ Act once | Type the operator code once. Captions keep running while it's open. |
+| On an audience phone: **Reconnecting… check your phone's internet** | ✅ Their phone | That viewer's own internet dropped, not yours. Their captions resume when their signal returns. |
+
+> The screen now **stays awake on its own** while listening — you don't need to keep tapping it.
 
 ## Troubleshooting (quick fixes)
 

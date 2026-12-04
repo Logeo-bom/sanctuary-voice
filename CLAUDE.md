@@ -89,6 +89,9 @@ team testing before any Play Store release. Remove that block before a Play Stor
   probe needs 2 consecutive failures (~40s) before pulling a working session offline, so one blip
   doesn't flap it. The probe measures reachability, not HTTP success (a 403 still counts as
   reachable) — see the comment on `probeCloudConnectivity` in `src/utils/cloudHealth.ts`.
+- Screen stays awake while listening (`src/utils/screenWakeLock.ts`, Screen Wake Lock API) so a
+  tablet/phone doesn't dim and lock mid-service; re-acquired on visibilitychange (the OS drops the
+  lock when the page hides) and degrades silently where unsupported.
 - Real-time audio coaching (`src/utils/audioCoach.ts`): while listening, the live meter + caption
   gap drive a plain-language tip to raise Distance Boost (faint speech staying under the caption
   gate) or lower it (sustained clipping). The capture taps post-pre-amp, so Distance Boost really

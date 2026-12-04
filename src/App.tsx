@@ -102,6 +102,7 @@ import {
 } from './services/sessionRecovery';
 import { probeCloudConnectivity } from './utils/cloudHealth';
 import { evaluateAudioCoach, type AudioCoach } from './utils/audioCoach';
+import { ScreenWakeLockManager } from './utils/screenWakeLock';
 import { CaptionText } from './components/CaptionText';
 import { ScriptureMarker } from './components/ScriptureMarker';
 import { ScriptureText } from './components/ScriptureText';
@@ -332,6 +333,7 @@ export function App() {
   // Real-time audio coaching (raise/lower Distance Boost) derived from the live meter + caption gap.
   const [audioCoach, setAudioCoach] = useState<AudioCoach | null>(null);
   const meterRef = useRef<AudioMeterSnapshot | null>(null);
+  const wakeLockRef = useRef<ScreenWakeLockManager | null>(null);
   const lastCaptionAtRef = useRef<number>(0);
   const clipStartRef = useRef<number>(0);
   const coachSnoozedUntilRef = useRef<number>(0);
@@ -825,6 +827,27 @@ export function App() {
     const intervalId = window.setInterval(evaluate, 2000);
     return () => window.clearInterval(intervalId);
   }, [isListening, boostPreset, audioConfig.preAmpGainDb]);
+
+  // Keep the screen awake while listening so a sanctuary tablet/phone doesn't dim and lock mid-
+  // sermon (which suspends audio capture). The OS releases the lock whenever the page is hidden, so
+  // re-acquire on visibilitychange. Degrades silently where the Wake Lock API is unavailable.
+  useEffect(() => {
+    if (!wakeLockRef.current) wakeLockRef.current = new ScreenWakeLockManager();
+    const mgr = wakeLockRef.current;
+    if (isListening) void mgr.enable();
+    else void mgr.disable();
+
+    const onVisibility = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        void mgr.handleVisible();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [isListening]);
+
+  // Release the wake lock if the app unmounts while still held.
+  useEffect(() => () => void wakeLockRef.current?.disable(), []);
 
   // Update Speaker 1 badge language when user changes Speaker 1 dropdown
   const handleChangeSpeaker1Language = (newLangCode: string) => {

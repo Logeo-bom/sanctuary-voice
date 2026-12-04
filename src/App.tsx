@@ -337,6 +337,12 @@ export function App() {
   const lastCaptionAtRef = useRef<number>(0);
   const clipStartRef = useRef<number>(0);
   const coachSnoozedUntilRef = useRef<number>(0);
+  // Mic auto-recovery: try re-acquiring once after the mic drops before asking the operator to tap.
+  const micAutoRecoverAttemptedRef = useRef<boolean>(false);
+  const micRecoveringRef = useRef<boolean>(false);
+  // Always points at the latest toggleLiveMicrophone so a deferred auto-recovery restart uses
+  // current state (toggle branches on `isListening`, which must read false by the time it fires).
+  const toggleMicRef = useRef<() => void | Promise<void>>(() => {});
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
   const [isVoiceSelectorOpen, setIsVoiceSelectorOpen] = useState<boolean>(false);
   const [activeScripture, setActiveScripture] = useState<ScriptureData | null>(null);
@@ -1636,6 +1642,8 @@ export function App() {
       // Intentional stop: clear the recovery snapshot so a "Resume previous session?" banner
       // doesn't incorrectly appear later for a session the operator deliberately ended.
       clearSessionSnapshot();
+      micAutoRecoverAttemptedRef.current = false;
+      micRecoveringRef.current = false;
       return;
     }
 
@@ -1756,9 +1764,20 @@ export function App() {
           deepgramWsRef.current?.close();
           deepgramWsRef.current = null;
           if (reason === 'mic-ended') {
-            setErrorNotice(
-              'Microphone disconnected — captions stopped. Check the mic (wireless battery/range, cable, or a phone call taking it over), then tap the microphone to resume.'
-            );
+            if (!micAutoRecoverAttemptedRef.current) {
+              // First drop in this episode: try to re-acquire the mic once automatically. The
+              // restart is deferred so React settles isListening=false before the toggle re-reads it.
+              micAutoRecoverAttemptedRef.current = true;
+              micRecoveringRef.current = true;
+              setErrorNotice('Microphone disconnected — reconnecting…');
+              window.setTimeout(() => void toggleMicRef.current(), 1000);
+            } else {
+              // Auto-recovery already used (or it dropped again right away) — ask the operator.
+              micRecoveringRef.current = false;
+              setErrorNotice(
+                'Microphone disconnected — captions stopped. Check the mic (wireless battery/range, cable, or a phone call taking it over), then tap the microphone to resume.'
+              );
+            }
           }
         },
         (pcmBuffer) => {
@@ -1801,7 +1820,19 @@ export function App() {
       audioEngineRef.current = engine;
 
       setIsListening(true);
+      if (micRecoveringRef.current) {
+        // Auto-recovery succeeded. Keep the "already attempted" guard set for a few seconds so a mic
+        // that drops again immediately falls through to the manual prompt instead of looping; once
+        // the session has been stable, allow a fresh auto-recovery for any future drop.
+        micRecoveringRef.current = false;
+        window.setTimeout(() => {
+          micAutoRecoverAttemptedRef.current = false;
+        }, 5000);
+      } else {
+        micAutoRecoverAttemptedRef.current = false;
+      }
     } catch (err) {
+      micRecoveringRef.current = false;
       recordCrash(err, 'toggleLiveMicrophone-start');
       const isMobile = isMobileUserAgent();
       const rawMsg = err instanceof Error ? err.message : '';
@@ -1833,6 +1864,11 @@ export function App() {
       setErrorNotice(msg);
     }
   };
+
+  // Keep the deferred auto-recovery pointing at the current toggle closure (fresh `isListening`).
+  useEffect(() => {
+    toggleMicRef.current = toggleLiveMicrophone;
+  });
 
   const toggleIgnoreSpeaker = useCallback((speakerId: string) => {
     setSpeakers((prev) =>

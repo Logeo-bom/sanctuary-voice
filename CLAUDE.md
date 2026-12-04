@@ -89,6 +89,9 @@ team testing before any Play Store release. Remove that block before a Play Stor
   probe needs 2 consecutive failures (~40s) before pulling a working session offline, so one blip
   doesn't flap it. The probe measures reachability, not HTTP success (a 403 still counts as
   reachable) — see the comment on `probeCloudConnectivity` in `src/utils/cloudHealth.ts`.
+- Mic drop-out auto-recovery: when the engine reports `mic-ended`, App re-acquires the mic once
+  automatically (deferred ~1s so `isListening` settles) before asking the operator to tap; a drop
+  that recurs within ~5s of recovery falls through to the manual prompt to avoid a tight loop.
 - Deepgram live socket has a stall watchdog (`src/utils/socketStall.ts` + the watchdog in
   `deepgramLiveWebSocket.ts`): if the socket stays open and audio is flowing but no inbound data
   arrives for ~12s (a silently half-open connection), it forces a reconnect via the normal

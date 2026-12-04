@@ -23,6 +23,7 @@ import {
   Zap,
   BookOpen,
   ArrowLeft,
+  ArrowLeftRight,
   ChevronDown,
   Users,
   User,
@@ -103,6 +104,11 @@ import {
 import { probeCloudConnectivity } from './utils/cloudHealth';
 import { evaluateAudioCoach, type AudioCoach } from './utils/audioCoach';
 import { ScreenWakeLockManager } from './utils/screenWakeLock';
+import {
+  flipTurn,
+  canUseConversationMode,
+  describeTurn,
+} from './utils/conversationMode';
 import { CaptionText } from './components/CaptionText';
 import { ScriptureMarker } from './components/ScriptureMarker';
 import { ScriptureText } from './components/ScriptureText';
@@ -122,6 +128,7 @@ const STORAGE_KEY_CHURCH_GLOSSARY = 'sanctuary_voice_church_glossary_v1';
 const STORAGE_KEY_DISPLAY_STYLE = 'sanctuary_voice_display_style_v1';
 const STORAGE_KEY_MODE_HELP_SEEN = 'sanctuary_voice_mode_help_seen_v1';
 const STORAGE_KEY_QUICKSTART_SEEN = 'sanctuary_voice_quickstart_seen_v1';
+const STORAGE_KEY_CONVERSATION_MODE = 'sanctuary_voice_conversation_mode_v1';
 
 // Caption display modes. "continuous" (shown as "Reading") is the flowing live transcript;
 // "cards" (shown as "Review") shows each caption separately with its original text and 📖 markers.
@@ -187,6 +194,15 @@ export function App() {
   });
   const [targetLangCode, setTargetLangCode] = useState<string>(() => {
     return localStorage.getItem(STORAGE_KEY_TARGET_LANG) || 'no';
+  });
+  // Two-way "face-to-face" conversation mode: one phone, two people taking turns.
+  // When on, a Flip button swaps who is speaking (source <-> target).
+  const [conversationMode, setConversationMode] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(STORAGE_KEY_CONVERSATION_MODE) === '1';
+    } catch {
+      return false;
+    }
   });
   const [speakers, setSpeakers] = useState<StageSpeaker[]>(() => {
     const initialSource = localStorage.getItem(STORAGE_KEY_SOURCE_LANG) || 'auto';
@@ -937,6 +953,40 @@ export function App() {
         targetLanguageCode: newTargetCode,
       }))
     );
+  };
+
+  // --- Two-way conversation mode (one phone, turn-taking) ---------------------------
+  // `isSupported` here means a concrete, transcribable language (never 'auto'): a flip
+  // turns the current target into the next source, and 'auto' can't be a target.
+  const conversationValidators = {
+    isSupported: SESSION_RECOVERY_VALIDATORS.isSupportedTargetLanguage,
+  };
+  const canFlipConversation = canUseConversationMode(
+    { source: speaker1SourceLang, target: targetLangCode },
+    conversationValidators
+  );
+
+  const handleToggleConversationMode = () => {
+    setConversationMode((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(STORAGE_KEY_CONVERSATION_MODE, next ? '1' : '0');
+      } catch {
+        // Storage unavailable (private mode); the choice just won't persist.
+      }
+      return next;
+    });
+  };
+
+  const handleFlipConversation = () => {
+    const current = { source: speaker1LangRef.current, target: targetLangRef.current };
+    if (!canUseConversationMode(current, conversationValidators)) return;
+    const flipped = flipTurn(current);
+    // Update the target FIRST (this only resets speech + segment target, no socket
+    // reconnect), then the source: `handleChangeSpeaker1Language` reads the freshly-set
+    // target ref and performs a single seamless live-socket reconnect for the new pair.
+    handleChangeTargetLanguage(flipped.target);
+    handleChangeSpeaker1Language(flipped.source);
   };
 
   const handleAddGlossaryTerm = (term: string) => {
@@ -2373,6 +2423,47 @@ export function App() {
           </div>
         )}
 
+        {/* Two-way conversation mode toggle: one phone, two people take turns */}
+        {!isFocusMode && (
+          <button
+            type="button"
+            onClick={handleToggleConversationMode}
+            className={`mx-4 mt-2 px-3 py-1.5 rounded-xl border flex items-center justify-between gap-2 text-left transition cursor-pointer ${
+              conversationMode
+                ? 'bg-indigo-500/10 border-indigo-500/40'
+                : 'bg-slate-900/60 border-slate-800 hover:border-slate-700'
+            }`}
+            title="One phone, two people taking turns. A Flip button swaps who is speaking."
+          >
+            <span className="flex items-center gap-2 min-w-0">
+              <Users
+                className={`w-4 h-4 shrink-0 ${conversationMode ? 'text-indigo-300' : 'text-slate-400'}`}
+              />
+              <span className="min-w-0">
+                <span
+                  className={`block text-[11px] font-semibold ${conversationMode ? 'text-indigo-100' : 'text-slate-200'}`}
+                >
+                  Face-to-face conversation
+                </span>
+                <span className="block text-[9px] text-slate-400 leading-tight truncate">
+                  One phone, take turns. Tap Flip to swap who's speaking.
+                </span>
+              </span>
+            </span>
+            <span
+              className={`w-9 h-5 rounded-full relative transition shrink-0 ${
+                conversationMode ? 'bg-indigo-500' : 'bg-slate-700'
+              }`}
+            >
+              <span
+                className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all ${
+                  conversationMode ? 'left-[18px]' : 'left-0.5'
+                }`}
+              />
+            </span>
+          </button>
+        )}
+
         {/* Compact Stage Voice Selection Bar (Option 2) */}
         {!isFocusMode && (
           <div className="px-3.5 py-1.5 bg-slate-950 border-b border-slate-900 flex items-center justify-between gap-2 shrink-0 animate-in fade-in duration-200">
@@ -3378,6 +3469,47 @@ export function App() {
               )}
             </div>
           </div>
+
+          {/* Two-way conversation banner: shows the current direction + a big Flip button */}
+          {conversationMode && (
+            <div className="mb-2 px-3 py-2 rounded-xl bg-indigo-500/10 border border-indigo-500/30 flex items-center justify-between gap-2 animate-in fade-in duration-150">
+              <div className="flex items-center gap-2 min-w-0">
+                <Users className="w-4 h-4 text-indigo-300 shrink-0" />
+                <div className="min-w-0">
+                  <div className="text-[10px] uppercase tracking-wide text-indigo-300/80 font-semibold">
+                    Face-to-face
+                  </div>
+                  {canFlipConversation ? (
+                    <div className="text-xs text-indigo-100 font-medium truncate">
+                      Speaking:{' '}
+                      {describeTurn(
+                        { source: speaker1SourceLang, target: targetLangCode },
+                        (code) => SUPPORTED_LANGUAGES.find((l) => l.code === code)?.name
+                      )}
+                    </div>
+                  ) : (
+                    <div className="text-xs text-amber-300 font-medium truncate">
+                      Pick a specific language for both sides (not Auto) to enable flipping.
+                    </div>
+                  )}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleFlipConversation}
+                disabled={!canFlipConversation}
+                className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition shrink-0 ${
+                  canFlipConversation
+                    ? 'bg-indigo-500 text-slate-950 active:scale-95 cursor-pointer shadow-lg shadow-indigo-500/30'
+                    : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                }`}
+                title="Swap who is speaking"
+              >
+                <ArrowLeftRight className="w-4 h-4" />
+                Flip
+              </button>
+            </div>
+          )}
 
           <div className="flex items-center justify-between">
             {/* Left Button: Earphones Audio ON / OFF */}

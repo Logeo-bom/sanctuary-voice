@@ -958,7 +958,11 @@ export function App() {
       const cacheKey = `${scriptureRefKey(ref)}|${lang}`;
       let data = scriptureCacheRef.current.get(cacheKey) || null;
       if (!data) {
-        data = await fetchScriptureVerse({ rawMatch: scriptureRefKey(ref), ...ref }, lang);
+        try {
+          data = await fetchScriptureVerse({ rawMatch: scriptureRefKey(ref), ...ref }, lang);
+        } catch {
+          data = null;
+        }
         // Keep only real verses; a failed lookup can be retried by tapping the marker again.
         if (data && !data.text.startsWith('Scripture passage referenced:')) {
           scriptureCacheRef.current.set(cacheKey, data);
@@ -967,6 +971,9 @@ export function App() {
       if (data) {
         setActiveScripture(data);
         setIsScriptureExpanded(false);
+      } else {
+        // Don't fail silently: tell the operator the lookup didn't work so they can retry.
+        setErrorNotice(`Couldn't load ${scriptureRefKey(ref)}. Check your connection and tap again.`);
       }
     },
     []
@@ -2902,12 +2909,20 @@ export function App() {
 
           {visibleSegments.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-center px-6 space-y-3">
-              <div className="w-14 h-14 rounded-full bg-slate-900 border border-slate-800 flex items-center justify-center">
+              <div
+                className={`w-14 h-14 rounded-full flex items-center justify-center border ${
+                  isListening
+                    ? 'bg-sky-500/10 border-sky-500/40 animate-pulse'
+                    : 'bg-slate-900 border-slate-800'
+                }`}
+              >
                 <Headphones className="w-6 h-6 text-sky-400" />
               </div>
               <div className="space-y-1">
                 <h2 className="text-base font-bold text-white">
-                  {voiceViewMode === 'auto'
+                  {isListening
+                    ? 'Listening — waiting for speech…'
+                    : voiceViewMode === 'auto'
                     ? 'Auto-Follow Active Speaker'
                     : voiceViewMode === 'speaker_1'
                     ? 'Continuous Stream • Speaker 1'
@@ -2917,9 +2932,18 @@ export function App() {
                     ? '2-Window Split Mode Ready'
                     : 'Ready in Church (Continuous Stream)'}
                 </h2>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  Put your earphones on and tap the microphone below or switch to TAB / Online Sermon to stream live church audio.
-                </p>
+                {isListening ? (
+                  <p className="text-xs text-slate-400 leading-relaxed">
+                    Captions appear here as soon as someone speaks. Nothing yet? Make sure the phone
+                    can clearly hear the speaker or PA — move it closer, raise the Distance Boost, or
+                    check that the right Speaker&nbsp;1 language is selected.
+                  </p>
+                ) : (
+                  <p className="text-xs text-slate-400 leading-relaxed">
+                    Put your earphones on and tap the microphone below, or switch to TAB / Online
+                    Sermon to stream live church audio.
+                  </p>
+                )}
               </div>
             </div>
           ) : voiceViewMode === 'split' && speakers.length >= 2 ? (

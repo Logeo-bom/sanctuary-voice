@@ -100,7 +100,7 @@ import {
   loadRecoverableSessionSnapshot,
   clearSessionSnapshot,
 } from './services/sessionRecovery';
-import { apiUrl } from './config/apiBase';
+import { probeCloudConnectivity } from './utils/cloudHealth';
 import { CaptionText } from './components/CaptionText';
 import { ScriptureMarker } from './components/ScriptureMarker';
 import { ScriptureText } from './components/ScriptureText';
@@ -146,27 +146,6 @@ function isMobileUserAgent(): boolean {
 // translate APIs to work ("online but unusable"). This does a short, timed network round-trip to our
 // own serverless origin; any settled HTTP response (even a 404/405) proves the network path is
 // actually usable, while a timeout or thrown fetch error means it isn't. Never throws.
-async function probeCloudConnectivity(timeoutMs = 4000): Promise<boolean> {
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
-  if (typeof fetch === 'undefined') return true;
-  try {
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      await fetch(apiUrl('/api/deepgram-token'), {
-        method: 'HEAD',
-        cache: 'no-store',
-        signal: controller.signal,
-      });
-      return true;
-    } finally {
-      window.clearTimeout(timer);
-    }
-  } catch {
-    return false;
-  }
-}
-
 export function App() {
   // QR-code local caption distribution: if this page was opened by scanning the share QR code
   // (CaptionShareQR), it carries a `?listen=<sessionId>` param — render the zero-install read-only
@@ -391,6 +370,9 @@ export function App() {
   const captionShareSessionIdRef = useRef<string | null>(captionShareSessionId);
 
   const consecutiveFailuresRef = useRef<number>(0);
+  // Counts consecutive failed cloud-health probes so one transient blip doesn't flap a working
+  // live session between Cloud and Offline mode (see the connectivity-health probe effect).
+  const probeFailureStreakRef = useRef<number>(0);
   const finishingQueueTimerRef = useRef<number | null>(null);
   const listeningSessionIdRef = useRef<number>(0);
   const recentSpokenRef = useRef<Array<{ text: string; at: number }>>([]);
@@ -700,12 +682,27 @@ export function App() {
   useEffect(() => {
     if (!isListening) return;
 
+    // Require this many consecutive failed probes (~40s) before pulling a working cloud session into
+    // Offline Mode. A single probe timeout (one dropped packet) shouldn't interrupt live captions; a
+    // genuine hard disconnect is already caught instantly by the OS 'offline' event handler above.
+    const PROBE_FAILURES_BEFORE_OFFLINE = 2;
+    probeFailureStreakRef.current = 0;
+
     let cancelled = false;
     const runProbe = async () => {
       const healthy = await probeCloudConnectivity();
       if (cancelled) return;
-      setConnectionMode(healthy ? 'cloud' : 'offline');
-      audioEngineRef.current?.setForceOffline(!healthy);
+      if (healthy) {
+        probeFailureStreakRef.current = 0;
+        setConnectionMode('cloud');
+        audioEngineRef.current?.setForceOffline(false);
+        return;
+      }
+      probeFailureStreakRef.current += 1;
+      if (probeFailureStreakRef.current >= PROBE_FAILURES_BEFORE_OFFLINE) {
+        setConnectionMode('offline');
+        audioEngineRef.current?.setForceOffline(true);
+      }
     };
 
     void runProbe();

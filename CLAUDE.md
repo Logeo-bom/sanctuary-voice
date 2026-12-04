@@ -85,6 +85,10 @@ team testing before any Play Store release. Remove that block before a Play Stor
 ## Current state / open items (keep this updated)
 
 - Code builds and all tests pass. Reconnect now uses exponential backoff (not a 1.2s loop).
+- Cloud/Offline switching: instant OS `offline` event for hard disconnects; the 20s cloud-health
+  probe needs 2 consecutive failures (~40s) before pulling a working session offline, so one blip
+  doesn't flap it. The probe measures reachability, not HTTP success (a 403 still counts as
+  reachable) — see the comment on `probeCloudConnectivity` in `src/utils/cloudHealth.ts`.
 - Dialect codes verified against Google's supported-language list: the 5 unsupported Philippine
   regional languages were removed; the remaining 15 + Cebuano are all confirmed `chirp_2`.
 - **Not yet proven by a real test:** live Cebuano accuracy; real-speech accuracy of the 15 dialects;

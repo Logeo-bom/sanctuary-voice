@@ -8,6 +8,7 @@ import {
   isInternallyGarbledSentence,
 } from '../utils/transcriptUtils';
 import { apiUrl } from '../config/apiBase';
+import { shouldForceStallReconnect } from '../utils/socketStall';
 
 export type DeepgramConnectionStatus = 'connecting' | 'live' | 'reconnecting' | 'fallback';
 
@@ -64,6 +65,10 @@ export class DeepgramLiveWebSocket {
   private currentSpeakerNum = 0;
   private flushTimer: number | null = null;
   private keepAliveTimer: number | null = null;
+  // Stall watchdog: detects a half-open socket (open, audio flowing, no inbound data) and reconnects.
+  private stallWatchdogTimer: number | null = null;
+  private lastInboundAt = 0;
+  private lastAudioSentAt = 0;
   private lastFlushedText = '';
   private lastFlushedAt = 0;
   private lastChunkText = '';
@@ -169,10 +174,13 @@ export class DeepgramLiveWebSocket {
         this.socket.onopen = () => {
           this.onStatusChange?.('live');
           this.startKeepAlive();
+          this.startStallWatchdog();
           resolve();
         };
 
         this.socket.onmessage = async (event) => {
+          // Any inbound frame proves Deepgram is still returning data on this socket.
+          this.lastInboundAt = Date.now();
           try {
             const data = JSON.parse(event.data);
 
@@ -239,6 +247,7 @@ export class DeepgramLiveWebSocket {
         this.socket.onclose = (event) => {
           console.warn('[DeepgramLiveWebSocket] Socket closed:', event.code, event.reason);
           this.stopKeepAlive();
+          this.stopStallWatchdog();
           void this.flushAccumulatedSentence();
           // Auto-reconnect if unexpectedly closed while still active
           if (!this.isReconnecting && this.accessToken) {
@@ -383,6 +392,7 @@ export class DeepgramLiveWebSocket {
 
   public sendAudio(blobOrBuffer: Blob | ArrayBuffer): void {
     if (this.socket && this.socket.readyState === WebSocket.OPEN) {
+      this.lastAudioSentAt = Date.now();
       if (blobOrBuffer instanceof Blob) {
         // Converting Blob to ArrayBuffer before transmission ensures binary frame compatibility
         // across mobile WebKit and Chrome WebSocket implementations
@@ -422,6 +432,7 @@ export class DeepgramLiveWebSocket {
     this.reconnectAttempts = 0; // Deliberate reconnect: start backoff fresh, not from a stale count.
     if (this.socket) {
       this.stopKeepAlive();
+      this.stopStallWatchdog();
       try {
         this.socket.close();
       } catch {}
@@ -432,6 +443,7 @@ export class DeepgramLiveWebSocket {
 
   public close(): void {
     this.stopKeepAlive();
+    this.stopStallWatchdog();
     this.accessToken = ''; // Prevent auto-reconnect on deliberate close
     if (this.socket) {
       try {
@@ -456,6 +468,47 @@ export class DeepgramLiveWebSocket {
     if (this.keepAliveTimer !== null) {
       window.clearInterval(this.keepAliveTimer);
       this.keepAliveTimer = null;
+    }
+  }
+
+  private startStallWatchdog(): void {
+    this.stopStallWatchdog();
+    const now = Date.now();
+    this.lastInboundAt = now;
+    this.lastAudioSentAt = 0;
+    this.stallWatchdogTimer = window.setInterval(() => {
+      const open = Boolean(this.socket && this.socket.readyState === WebSocket.OPEN);
+      const at = Date.now();
+      if (
+        shouldForceStallReconnect({
+          socketOpen: open,
+          isReconnecting: this.isReconnecting,
+          msSinceLastInbound: at - this.lastInboundAt,
+          msSinceLastAudioSent: at - this.lastAudioSentAt,
+        })
+      ) {
+        this.forceReconnectAfterStall();
+      }
+    }, 3000);
+  }
+
+  private stopStallWatchdog(): void {
+    if (this.stallWatchdogTimer !== null) {
+      window.clearInterval(this.stallWatchdogTimer);
+      this.stallWatchdogTimer = null;
+    }
+  }
+
+  // The socket is open and we're sending audio, but Deepgram has returned nothing for too long — a
+  // silently half-open connection. Close it so the normal onclose -> attemptReconnect path runs.
+  private forceReconnectAfterStall(): void {
+    console.warn('[DeepgramLiveWebSocket] No inbound data while streaming audio — forcing reconnect.');
+    this.stopStallWatchdog();
+    this.onStatusChange?.('reconnecting');
+    try {
+      this.socket?.close();
+    } catch {
+      // If close throws (already closing), the onclose handler still drives the reconnect.
     }
   }
 

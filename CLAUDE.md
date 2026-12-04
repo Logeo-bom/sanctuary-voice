@@ -89,6 +89,10 @@ team testing before any Play Store release. Remove that block before a Play Stor
   probe needs 2 consecutive failures (~40s) before pulling a working session offline, so one blip
   doesn't flap it. The probe measures reachability, not HTTP success (a 403 still counts as
   reachable) — see the comment on `probeCloudConnectivity` in `src/utils/cloudHealth.ts`.
+- Deepgram live socket has a stall watchdog (`src/utils/socketStall.ts` + the watchdog in
+  `deepgramLiveWebSocket.ts`): if the socket stays open and audio is flowing but no inbound data
+  arrives for ~12s (a silently half-open connection), it forces a reconnect via the normal
+  onclose→backoff path. Does not fire during a genuine idle/silent stretch (no audio being sent).
 - Screen stays awake while listening (`src/utils/screenWakeLock.ts`, Screen Wake Lock API) so a
   tablet/phone doesn't dim and lock mid-service; re-acquired on visibilitychange (the OS drops the
   lock when the page hides) and degrades silently where unsupported.

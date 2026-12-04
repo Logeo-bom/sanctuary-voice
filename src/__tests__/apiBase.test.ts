@@ -7,7 +7,11 @@ vi.mock('@capacitor/core', () => ({
 }));
 
 import { apiUrl, DEFAULT_NATIVE_API_ORIGIN } from '../config/apiBase';
-import { buildBroadcastOverlayUrl, buildListenerShareUrl } from '../services/captionRelayClient';
+import {
+  buildBroadcastOverlayUrl,
+  buildListenerShareUrl,
+  buildTvCaptionUrl,
+} from '../services/captionRelayClient';
 import chirpTranscribe from '../../api/chirp-transcribe';
 import deepgramTranscribe from '../../api/deepgram-transcribe';
 
@@ -41,10 +45,20 @@ describe('share links for listeners and OBS', () => {
     expect(url.searchParams.get('listen')).toBe('svc_1');
   });
 
+  it('build a distinct ?tv= link for the church TV display', () => {
+    const url = new URL(buildTvCaptionUrl('svc_1', 'es'));
+    expect(url.searchParams.get('tv')).toBe('svc_1');
+    expect(url.searchParams.get('lang')).toBe('es');
+    // Must not collide with the phone (?listen=) or OBS (?obs=) channels.
+    expect(url.searchParams.get('listen')).toBeNull();
+    expect(url.searchParams.get('obs')).toBeNull();
+  });
+
   it('point at the public website from the Android app, never https://localhost', () => {
     native.value = true;
     expect(buildListenerShareUrl('svc_1', 'es')).toBe('https://sanctuary-voice.vercel.app/?listen=svc_1&lang=es');
     expect(buildBroadcastOverlayUrl('svc_1', 'es')).toBe('https://sanctuary-voice.vercel.app/?obs=svc_1&lang=es');
+    expect(buildTvCaptionUrl('svc_1', 'es')).toBe('https://sanctuary-voice.vercel.app/?tv=svc_1&lang=es');
   });
 });
 

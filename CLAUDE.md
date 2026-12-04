@@ -19,8 +19,9 @@ venue's internet is weak or drops entirely.
 1. **Cloud speech-to-text** is the default. Deepgram (Nova) handles most languages over a live
    WebSocket (`src/services/deepgramLiveWebSocket.ts`).
 2. **Chirp** (Google Cloud Speech-to-Text Chirp 2) handles languages Deepgram has no model for —
-   Cebuano/Bisaya and the 20 regional dialects. These are listed in
-   `src/constants/chirpLanguages.ts` (`CHIRP_LANGUAGE_MAP`). Server side: `api/chirp-transcribe.ts`.
+   Cebuano/Bisaya and 15 regional dialects, all verified against Google's supported-language list.
+   Listed in `src/constants/chirpLanguages.ts` (`CHIRP_LANGUAGE_MAP`). Server: `api/chirp-transcribe.ts`.
+   (Only add a code Google's Chirp list actually supports — unsupported codes fail when spoken.)
 3. **Translation** goes through DeepL / Gemini / Google via the serverless proxies in `api/`.
 4. **On-device offline fallback** (`src/services/offlineEdgeTranslator.ts`, Whisper + NLLB models)
    runs when the cloud is unreachable. Three independent safety nets switch to it:
@@ -33,10 +34,10 @@ venue's internet is weak or drops entirely.
 
 - 66-book Bible lookup drawer and spoken verse detection with 📖 caption markers
   (`src/services/scriptureService.ts`, `src/components/ScriptureMarker.tsx`).
-- 20 regional dialects + matching mission packs (`src/constants/missionPacks.ts`): Philippines
-  (Hiligaynon, Ilocano, Waray, Bicolano, Kapampangan), Africa (Swahili, Yoruba, Igbo, Hausa,
-  Amharic, Zulu, Shona), Asia/Pacific (Javanese, Sundanese, Tamil, Telugu, Burmese, Khmer, Lao,
-  Nepali).
+- 15 regional dialects + matching mission packs (`src/constants/missionPacks.ts`): Cebuano/Bisaya,
+  Africa (Swahili, Yoruba, Igbo, Hausa, Amharic, Zulu, Shona), Asia/Pacific (Javanese, Sundanese,
+  Tamil, Telugu, Burmese, Khmer, Lao, Nepali). The other Philippine regional languages (Hiligaynon,
+  Ilocano, Waray, Bicolano, Kapampangan) were removed — no Google STT model supports them.
 - Share QR for the audience to read captions in their own browser (`?listen=<id>`), and a Broadcast
   Overlay for OBS/ProPresenter (`?obs=<id>`).
 
@@ -84,8 +85,9 @@ team testing before any Play Store release. Remove that block before a Play Stor
 ## Current state / open items (keep this updated)
 
 - Code builds and all tests pass. Reconnect now uses exponential backoff (not a 1.2s loop).
-- **Not yet proven by a real test:** live Cebuano accuracy; whether Google Chirp 2 actually supports
-  all 20 new dialect codes (the Philippine ones especially) — an unsupported code fails only when
-  someone speaks it; offline-pack quality; battery/heat over a full service.
+- Dialect codes verified against Google's supported-language list: the 5 unsupported Philippine
+  regional languages were removed; the remaining 15 + Cebuano are all confirmed `chirp_2`.
+- **Not yet proven by a real test:** live Cebuano accuracy; real-speech accuracy of the 15 dialects;
+  offline-pack quality; battery/heat over a full service.
 - Test guides: `OFFLINE_FIELD_TEST.md` (offline check) and `SUNDAY_OPERATOR_CHECKLIST.md`
   (run-the-phone checklist).

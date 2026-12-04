@@ -12,12 +12,11 @@
  */
 export const CHIRP_LANGUAGE_MAP: Record<string, string> = {
   // Philippines
+  // NOTE: Only Cebuano is kept here. The other Philippine regional languages (Hiligaynon, Ilocano,
+  // Waray, Bicolano, Kapampangan) are NOT supported by any Google Speech-to-Text model (verified
+  // against Google's supported-languages list), so routing them to Chirp fails when spoken. Re-add
+  // a code here only once Google's Chirp list actually supports it.
   ceb: 'ceb-PH',
-  hil: 'hil-PH',
-  ilo: 'ilo-PH',
-  war: 'war-PH',
-  bik: 'bik-PH',
-  pam: 'pam-PH',
   // Africa
   sw: 'sw-KE',
   yo: 'yo-NG',

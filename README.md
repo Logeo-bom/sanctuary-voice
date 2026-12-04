@@ -57,10 +57,12 @@ The app has grown well beyond the 1-day prototype. Highlights:
 
 * **66-Book Bible Lookup Drawer** — tap **📖 Bible** to search any passage, with book names in English, Cebuano, Tagalog, Spanish, Portuguese, French, German, and Korean.
 * **Spoken Verse Detection & Caption Markers** — when a preacher quotes a reference aloud (even without saying the numbers, for cues like Malachi 3:10), a 📖 marker appears in the captions and opens the passage on tap.
-* **20 New Regional Dialects + Mission Packs** via Google Chirp 2:
-  * **Philippines:** Hiligaynon, Ilocano, Waray, Bicolano, Kapampangan
+* **15 New Regional Dialects + Mission Packs** via Google Chirp 2 (all verified against Google's
+  supported-language list):
   * **Africa:** Swahili, Yoruba, Igbo, Hausa, Amharic, Zulu, Shona
   * **Asia / Pacific:** Javanese, Sundanese, Tamil, Telugu, Burmese, Khmer, Lao, Nepali
+  * Cebuano/Bisaya (Philippines) is also supported. Hiligaynon, Ilocano, Waray, Bicolano and
+    Kapampangan were trialed but **removed** — no Google Speech-to-Text model supports them yet.
 * **Searchable Language Picker** for both Speaker 1 and Translate To (50+ languages).
 * **Congregation Sharing** — Share QR (zero-install captions on each person's phone) and Broadcast Overlay (projector / livestream).
 * **Robust Offline Fallback** — three independent safety nets (instant offline event, a 20s cloud-health probe, and failure counters) switch to the on-device engine and recover automatically, shown as a **Cloud Mode / Offline Mode** badge. Reconnects use exponential backoff so a weak network doesn't drain battery.
@@ -212,7 +214,7 @@ The `android/` Gradle project needs a local Android SDK — this isn't committed
 Live stage translation, speaker separation, acoustic DSP for weak PA systems, cloud + offline engines.
 
 **✅ Phase 2 — Depth & reach (done)**
-66-book Bible lookup, spoken verse detection with caption markers, 20 regional dialects via Chirp 2
+66-book Bible lookup, spoken verse detection with caption markers, 15 regional dialects via Chirp 2
 with mission packs, searchable language picker, congregation sharing (QR + overlay), Chirp operator
 access code, reconnect backoff, team test APK.
 

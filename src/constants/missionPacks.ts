@@ -17,11 +17,6 @@ export const MISSION_PACKS: MissionPack[] = [
   // Philippines
   { id: 'ph-bisaya', region: 'Philippines (Visayas / Mindanao)', localLangCode: 'ceb', localLangName: 'Cebuano / Bisaya' },
   { id: 'ph-tagalog', region: 'Philippines (Luzon / Manila)', localLangCode: 'tl', localLangName: 'Tagalog' },
-  { id: 'ph-hiligaynon', region: 'Philippines (Western Visayas)', localLangCode: 'hil', localLangName: 'Hiligaynon / Ilonggo' },
-  { id: 'ph-ilocano', region: 'Philippines (Northern Luzon)', localLangCode: 'ilo', localLangName: 'Ilocano' },
-  { id: 'ph-waray', region: 'Philippines (Eastern Visayas)', localLangCode: 'war', localLangName: 'Waray' },
-  { id: 'ph-bicolano', region: 'Philippines (Bicol)', localLangCode: 'bik', localLangName: 'Bicolano' },
-  { id: 'ph-kapampangan', region: 'Philippines (Central Luzon)', localLangCode: 'pam', localLangName: 'Kapampangan' },
   // Africa
   { id: 'east-africa-swahili', region: 'East Africa', localLangCode: 'sw', localLangName: 'Swahili' },
   { id: 'nigeria-yoruba', region: 'Nigeria / West Africa', localLangCode: 'yo', localLangName: 'Yoruba' },

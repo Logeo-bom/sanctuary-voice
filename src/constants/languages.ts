@@ -251,47 +251,8 @@ export const SUPPORTED_LANGUAGES: LanguageOption[] = [
     flag: '🇵🇭',
     dialectExamples: ['Cebu City Standard', 'Davao Bisaya', 'Boholano'],
   },
-  // Additional Philippine Regional Languages (Chirp 2)
-  {
-    code: 'hil',
-    bcp47: 'hil-PH',
-    name: 'Hiligaynon / Ilonggo',
-    nativeName: 'Hiligaynon',
-    flag: '🇵🇭',
-    dialectExamples: ['Iloilo', 'Bacolod / Negros Occidental', 'Capiz'],
-  },
-  {
-    code: 'ilo',
-    bcp47: 'ilo-PH',
-    name: 'Ilocano',
-    nativeName: 'Ilokano',
-    flag: '🇵🇭',
-    dialectExamples: ['Northern Luzon', 'Ilocos', 'Cagayan Valley'],
-  },
-  {
-    code: 'war',
-    bcp47: 'war-PH',
-    name: 'Waray',
-    nativeName: 'Winaray',
-    flag: '🇵🇭',
-    dialectExamples: ['Tacloban / Leyte', 'Samar'],
-  },
-  {
-    code: 'bik',
-    bcp47: 'bik-PH',
-    name: 'Bicolano',
-    nativeName: 'Bikol',
-    flag: '🇵🇭',
-    dialectExamples: ['Central Bikol (Naga / Legazpi)', 'Albay'],
-  },
-  {
-    code: 'pam',
-    bcp47: 'pam-PH',
-    name: 'Kapampangan',
-    nativeName: 'Kapampangan',
-    flag: '🇵🇭',
-    dialectExamples: ['Pampanga', 'Tarlac'],
-  },
+  // NOTE: Hiligaynon, Ilocano, Waray, Bicolano and Kapampangan were removed — no Google
+  // Speech-to-Text model supports them, so they failed when spoken. Re-add once Google supports them.
   // African Languages (Chirp 2 + NLLB-200)
   {
     code: 'yo',

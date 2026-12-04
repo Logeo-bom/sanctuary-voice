@@ -18,11 +18,6 @@ describe('chirpLanguages', () => {
 
   it('maps app language codes to the Chirp 2 BCP-47 code', () => {
     expect(getChirpLanguageCode('ceb')).toBe('ceb-PH');
-    expect(getChirpLanguageCode('hil')).toBe('hil-PH');
-    expect(getChirpLanguageCode('ilo')).toBe('ilo-PH');
-    expect(getChirpLanguageCode('war')).toBe('war-PH');
-    expect(getChirpLanguageCode('bik')).toBe('bik-PH');
-    expect(getChirpLanguageCode('pam')).toBe('pam-PH');
     expect(getChirpLanguageCode('sw')).toBe('sw-KE');
     expect(getChirpLanguageCode('yo')).toBe('yo-NG');
     expect(getChirpLanguageCode('ig')).toBe('ig-NG');
@@ -38,6 +33,12 @@ describe('chirpLanguages', () => {
     expect(getChirpLanguageCode('km')).toBe('km-KH');
     expect(getChirpLanguageCode('lo')).toBe('lo-LA');
     expect(getChirpLanguageCode('ne')).toBe('ne-NP');
+  });
+
+  it('does not route the Google-unsupported Philippine regional languages to Chirp', () => {
+    for (const code of ['hil', 'ilo', 'war', 'bik', 'pam']) {
+      expect(isChirpOnlyLanguage(code)).toBe(false);
+    }
   });
 
   it('falls back to the input code when no explicit mapping exists', () => {

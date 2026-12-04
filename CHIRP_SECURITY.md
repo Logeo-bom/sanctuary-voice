@@ -6,7 +6,7 @@ The Chirp endpoint is disabled until `CHIRP_OPERATOR_ACCESS_CODE` is set on the 
 
 Only the languages in `CHIRP_LANGUAGE_MAP` (`src/constants/chirpLanguages.ts`) use Chirp, and only they ask for the code:
 
-- **Philippines:** Cebuano/Bisaya, Hiligaynon, Ilocano, Waray, Bicolano, Kapampangan
+- **Philippines:** Cebuano/Bisaya (other PH regional languages are not supported by any Google model and were removed)
 - **Africa:** Swahili, Yoruba, Igbo, Hausa, Amharic, Zulu, Shona
 - **Asia / Pacific:** Javanese, Sundanese, Tamil, Telugu, Burmese, Khmer, Lao, Nepali
 

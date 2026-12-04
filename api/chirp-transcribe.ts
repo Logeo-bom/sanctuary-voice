@@ -51,8 +51,8 @@ const DEFAULT_CEBUANO_CHURCH_TERMS = [
 // Allowed Chirp 2 BCP-47 language codes for regional/local dialects not supported by Deepgram.
 // Kept inline (not imported from `src/`) so Vercel bundles `api/chirp-transcribe.ts` cleanly.
 const ALLOWED_CHIRP_LANGUAGE_CODES = new Set([
-  // Philippines
-  'ceb-PH', 'hil-PH', 'ilo-PH', 'war-PH', 'bik-PH', 'pam-PH',
+  // Philippines (only Cebuano; other PH regional languages are not supported by any Google model)
+  'ceb-PH',
   // Africa
   'sw-KE', 'yo-NG', 'ig-NG', 'ha-NG', 'am-ET', 'zu-ZA', 'sn-ZW',
   // Asia / Pacific

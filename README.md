@@ -73,7 +73,7 @@ The app has grown well beyond the 1-day prototype. Highlights:
 | Doc | Purpose |
 | :--- | :--- |
 | [`CLAUDE.md`](./CLAUDE.md) | Project context for any AI coding session (architecture, commands, conventions). |
-| [`SUNDAY_OPERATOR_CHECKLIST.md`](./SUNDAY_OPERATOR_CHECKLIST.md) | One-page guide for whoever runs the phone during a service. |
+| [`SUNDAY_OPERATOR_CHECKLIST.md`](./SUNDAY_OPERATOR_CHECKLIST.md) | One-page guide for whoever runs the phone during a service — includes a **2-minute pre-service self-test** (speak a test line → see a caption + translation → scan the QR on a second phone → Stop) and a "what the screen says — and what to do" guide. Run the self-test at home before the service. |
 | [`OFFLINE_FIELD_TEST.md`](./OFFLINE_FIELD_TEST.md) | 15-minute airplane-mode field test. |
 | [`CHIRP_SECURITY.md`](./CHIRP_SECURITY.md) | How the Chirp operator code works and is kept safe. |
 

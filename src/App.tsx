@@ -127,6 +127,15 @@ function normalizeDisplayStyle(value: string | null | undefined): DisplayStyle {
   return value === 'cards' ? 'cards' : 'continuous';
 }
 
+// Session recovery only resumes into languages this build still supports. Source may be 'auto'
+// (auto-detect) or any supported language; target must be a concrete supported language.
+const SESSION_RECOVERY_VALIDATORS = {
+  isSupportedSourceLanguage: (code: string): boolean =>
+    code === 'auto' || SUPPORTED_LANGUAGES.some((l) => l.code === code),
+  isSupportedTargetLanguage: (code: string): boolean =>
+    SUPPORTED_LANGUAGES.some((l) => l.code === code),
+};
+
 // Shared mobile-device check: TAB/Online audio capture (`getDisplayMedia` with tab-audio sharing)
 // is a desktop-browser-only capability (Chrome/Edge/Brave) and additionally only ever works when
 // the sermon/video source and this app are open as two tabs in that *same* desktop browser — it
@@ -354,7 +363,7 @@ export function App() {
   // holds the recoverable snapshot so a "Resume previous session?" banner can be shown and let the
   // operator restart with one tap instead of reconfiguring languages/view mode from scratch.
   const [recoverableSnapshot, setRecoverableSnapshot] = useState<SessionSnapshot | null>(() =>
-    loadRecoverableSessionSnapshot()
+    loadRecoverableSessionSnapshot(SESSION_RECOVERY_VALIDATORS)
   );
   // QR-code local caption distribution (Church-Cap-inspired): a short-lived session id that the main
   // device publishes segments under, so a congregant's phone can scan a QR code and view captions

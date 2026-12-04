@@ -10,8 +10,17 @@ export interface SessionSnapshot {
   speaker1SourceLang: string;
   targetLangCode: string;
   voiceViewMode: string;
+  // Only 'continuous' | 'cards' are written now ('live' was removed); a legacy snapshot that still
+  // holds 'live' is normalized on restore, so the wider type is kept for backward compatibility.
   displayStyle: 'continuous' | 'cards' | 'live';
   savedAt: number;
+}
+
+// Lets the caller reject a snapshot whose languages are no longer supported (e.g. a dialect that was
+// removed between sessions) so recovery can never resume listening on a dead language code.
+export interface SessionRecoveryValidators {
+  isSupportedSourceLanguage: (code: string) => boolean;
+  isSupportedTargetLanguage: (code: string) => boolean;
 }
 
 const STORAGE_KEY_SESSION_SNAPSHOT = 'sanctuary_voice_session_snapshot_v1';
@@ -32,13 +41,30 @@ export function saveSessionSnapshot(snapshot: Omit<SessionSnapshot, 'savedAt'>):
  * Returns the last saved session snapshot if it exists, was marked as actively listening, and is
  * recent enough to plausibly be the same interrupted service - otherwise `null`.
  */
-export function loadRecoverableSessionSnapshot(): SessionSnapshot | null {
+export function loadRecoverableSessionSnapshot(
+  validators?: SessionRecoveryValidators
+): SessionSnapshot | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY_SESSION_SNAPSHOT);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as SessionSnapshot;
     if (!parsed || !parsed.wasListening) return null;
+    if (typeof parsed.speaker1SourceLang !== 'string' || typeof parsed.targetLangCode !== 'string') {
+      clearSessionSnapshot();
+      return null;
+    }
     if (Date.now() - parsed.savedAt > SNAPSHOT_MAX_AGE_MS) return null;
+    // A snapshot pointing at a language this build no longer supports (e.g. a removed dialect) can
+    // never be safely resumed — drop it so the "Resume?" banner doesn't offer a broken restore.
+    if (validators) {
+      if (
+        !validators.isSupportedSourceLanguage(parsed.speaker1SourceLang) ||
+        !validators.isSupportedTargetLanguage(parsed.targetLangCode)
+      ) {
+        clearSessionSnapshot();
+        return null;
+      }
+    }
     return parsed;
   } catch {
     return null;

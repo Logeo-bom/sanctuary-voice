@@ -128,4 +128,50 @@ describe('ChurchAudioEngine DSP node configuration', () => {
     engine.stop();
     expect(mockTrack.stop).toHaveBeenCalledTimes(1);
   });
+
+  it('notifies the app with "mic-ended" when the microphone track drops out mid-service', async () => {
+    const MockCtx = createMockAudioContext();
+    const mockTrack: { stop: () => void; onended: (() => void) | null } = {
+      stop: vi.fn(),
+      onended: null,
+    };
+    const mockStream = {
+      getTracks: () => [mockTrack],
+      getAudioTracks: () => [mockTrack],
+    };
+
+    vi.stubGlobal('window', {
+      AudioContext: MockCtx,
+      requestAnimationFrame: vi.fn(() => 1),
+      cancelAnimationFrame: vi.fn(),
+    });
+    vi.stubGlobal('navigator', {
+      mediaDevices: { getUserMedia: vi.fn().mockResolvedValue(mockStream) },
+    });
+
+    const config: AudioProcessingConfig = {
+      bypassOsProcessing: true,
+      highPassHz: 85,
+      synthPadFilterEnabled: true,
+      preAmpGainDb: 12,
+      dynamicCompressorEnabled: true,
+      silenceGateDb: -55,
+      chunkDurationSec: 3.5,
+      selectedDeviceId: 'default',
+      audioSource: 'mic',
+    };
+
+    const onStreamEnded = vi.fn();
+    const engine = new ChurchAudioEngine(config, vi.fn(), vi.fn(), onStreamEnded);
+    await engine.start('mic');
+
+    // A handler must have been attached to the live mic track.
+    expect(typeof mockTrack.onended).toBe('function');
+
+    // Simulate the OS/hardware ending the mic track mid-service.
+    mockTrack.onended?.();
+
+    expect(onStreamEnded).toHaveBeenCalledTimes(1);
+    expect(onStreamEnded).toHaveBeenCalledWith('mic-ended');
+  });
 });

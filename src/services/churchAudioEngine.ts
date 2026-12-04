@@ -31,7 +31,11 @@ export type AudioChunkCallback = (
 ) => void;
 export type AudioStreamingSliceCallback = (pcm16Buffer: ArrayBuffer) => void;
 export type MeterUpdateCallback = (snapshot: AudioMeterSnapshot) => void;
-export type StreamEndedCallback = () => void;
+// `reason` distinguishes an expected stop (operator clicked "Stop sharing" on a desktop tab capture)
+// from the microphone track dropping out mid-service (Bluetooth/USB mic disconnect, OS reclaiming
+// the mic for a call, or a revoked permission), so the app can surface a clear message for the latter.
+export type StreamEndedReason = 'tab-ended' | 'mic-ended';
+export type StreamEndedCallback = (reason?: StreamEndedReason) => void;
 export type OfflineTranscriptCallback = (text: string, durationMs: number) => void;
 
 interface WhisperTranscriptionResult {
@@ -290,7 +294,7 @@ export class ChurchAudioEngine {
         track.onended = () => {
           if (this.isRunning) {
             this.stop();
-            this.onStreamEnded?.();
+            this.onStreamEnded?.('tab-ended');
           }
         };
       });
@@ -316,6 +320,18 @@ export class ChurchAudioEngine {
       this.rawStream = await navigator.mediaDevices.getUserMedia({
         audio: audioConstraints,
         video: false,
+      });
+
+      // Detect the microphone dropping out mid-service (wireless lapel mic battery/range, USB mic
+      // unplugged, OS reclaiming the mic for a phone call, or a revoked permission). Without this,
+      // captions silently freeze with no explanation; here we stop cleanly and tell the app why.
+      this.rawStream.getAudioTracks().forEach((track) => {
+        track.onended = () => {
+          if (this.isRunning) {
+            this.stop();
+            this.onStreamEnded?.('mic-ended');
+          }
+        };
       });
     }
 

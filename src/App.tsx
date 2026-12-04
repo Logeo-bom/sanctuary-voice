@@ -1675,11 +1675,16 @@ export function App() {
           void handleAudioChunkReady(blob, mime, dur, info);
         },
         (snapshot) => setMeter(snapshot),
-        () => {
+        (reason) => {
           setIsListening(false);
           audioEngineRef.current = null;
           deepgramWsRef.current?.close();
           deepgramWsRef.current = null;
+          if (reason === 'mic-ended') {
+            setErrorNotice(
+              'Microphone disconnected — captions stopped. Check the mic (wireless battery/range, cable, or a phone call taking it over), then tap the microphone to resume.'
+            );
+          }
         },
         (pcmBuffer) => {
           // Instant 16kHz raw linear16 PCM frames for Deepgram Live WebSocket

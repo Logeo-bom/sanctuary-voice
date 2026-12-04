@@ -89,5 +89,8 @@ team testing before any Play Store release. Remove that block before a Play Stor
   regional languages were removed; the remaining 15 + Cebuano are all confirmed `chirp_2`.
 - **Not yet proven by a real test:** live Cebuano accuracy; real-speech accuracy of the 15 dialects;
   offline-pack quality; battery/heat over a full service.
+- `scripts/run-golden-benchmark.ts` (`npm run test:benchmark`) is a **placeholder** scaffold: it
+  feeds ground truth back in, so it does not measure real recognition and is intentionally NOT a CI
+  gate. Real accuracy needs a live field test. See the header comment in that file.
 - Test guides: `OFFLINE_FIELD_TEST.md` (offline check) and `SUNDAY_OPERATOR_CHECKLIST.md`
   (run-the-phone checklist).

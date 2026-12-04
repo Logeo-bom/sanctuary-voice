@@ -1,3 +1,12 @@
+// ⚠️ PLACEHOLDER HARNESS — does NOT yet measure real transcription accuracy.
+// Simulation mode feeds the ground-truth text back in (so WER is ~0 by
+// construction), and live mode (RUN_LIVE_BENCHMARK=true) is still a stub that
+// also returns the ground truth instead of calling Deepgram/Gemini. This file
+// exercises the WER/CER scoring and threshold plumbing only. Do not wire it
+// into CI as an accuracy gate — a green result here means nothing about real
+// recognition. To make it real, replace the `isLive` branch below with a call
+// that decodes each fixture .wav and runs it through the actual cloud pipeline.
+// Real-sermon / Cebuano accuracy can only be proven by a live field test.
 import fs from 'node:fs';
 import path from 'node:path';
 import { calculateWer, calculateCer, type WerScore, type CerScore } from '../src/utils/werCalculator.js';

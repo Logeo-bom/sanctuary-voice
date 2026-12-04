@@ -64,21 +64,32 @@ export async function publishCaptionSegment(
   }
 }
 
+// After this many consecutive failed polls (~4.5s at POLL_INTERVAL_MS), the listener is told the
+// connection is lost. A threshold above 1 keeps a single transient hiccup from flashing a warning.
+const CONNECTION_FAILURE_THRESHOLD = 3;
+
 export class CaptionListenerPoller {
   private sessionId: string;
   private onSegments: (segments: RelaySegment[]) => void;
   private onActiveChange?: (active: boolean) => void;
+  private onConnectionChange?: (connected: boolean) => void;
   private sinceTimestamp = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
+  private consecutiveFailures = 0;
+  private connectionDown = false;
 
   constructor(
     sessionId: string,
     onSegments: (segments: RelaySegment[]) => void,
-    onActiveChange?: (active: boolean) => void
+    onActiveChange?: (active: boolean) => void,
+    // Called with `false` once the listener's own network can't reach the relay for several polls,
+    // and `true` when it recovers — distinct from onActiveChange, which reflects the broadcast itself.
+    onConnectionChange?: (connected: boolean) => void
   ) {
     this.sessionId = sessionId;
     this.onSegments = onSegments;
     this.onActiveChange = onActiveChange;
+    this.onConnectionChange = onConnectionChange;
   }
 
   start(): void {
@@ -93,13 +104,34 @@ export class CaptionListenerPoller {
     }
   }
 
+  private registerSuccess(): void {
+    this.consecutiveFailures = 0;
+    if (this.connectionDown) {
+      this.connectionDown = false;
+      this.onConnectionChange?.(true);
+    }
+  }
+
+  private registerFailure(): void {
+    this.consecutiveFailures += 1;
+    if (!this.connectionDown && this.consecutiveFailures >= CONNECTION_FAILURE_THRESHOLD) {
+      this.connectionDown = true;
+      this.onConnectionChange?.(false);
+    }
+  }
+
   private async poll(): Promise<void> {
     try {
       const res = await fetch(
         `${apiUrl(RELAY_ENDPOINT)}?sessionId=${encodeURIComponent(this.sessionId)}&since=${this.sinceTimestamp}`
       );
-      if (!res.ok) return;
+      if (!res.ok) {
+        // Server reached but errored — the listener still isn't getting captions, so count it.
+        this.registerFailure();
+        return;
+      }
       const data = await res.json();
+      this.registerSuccess();
       this.onActiveChange?.(Boolean(data.active));
       const segments: RelaySegment[] = data.segments || [];
       if (segments.length > 0) {
@@ -107,7 +139,8 @@ export class CaptionListenerPoller {
         this.onSegments(segments);
       }
     } catch {
-      // Silently retry on next tick; transient network hiccups shouldn't disrupt the listener view.
+      // Transient hiccups shouldn't disrupt the view, but a sustained outage should be surfaced.
+      this.registerFailure();
     }
   }
 }

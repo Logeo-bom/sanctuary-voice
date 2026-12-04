@@ -14,6 +14,7 @@ interface ListenerCaptionViewProps {
 export function ListenerCaptionView({ sessionId, targetLangName }: ListenerCaptionViewProps) {
   const [segments, setSegments] = useState<RelaySegment[]>([]);
   const [isActive, setIsActive] = useState(true);
+  const [isConnected, setIsConnected] = useState(true);
   const pollerRef = useRef<CaptionListenerPoller | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
@@ -21,7 +22,8 @@ export function ListenerCaptionView({ sessionId, targetLangName }: ListenerCapti
     const poller = new CaptionListenerPoller(
       sessionId,
       (newSegments) => setSegments((prev) => [...prev, ...newSegments].slice(-60)),
-      setIsActive
+      setIsActive,
+      setIsConnected
     );
     pollerRef.current = poller;
     poller.start();
@@ -36,11 +38,18 @@ export function ListenerCaptionView({ sessionId, targetLangName }: ListenerCapti
     <div className="min-h-screen bg-slate-950 text-white flex flex-col">
       <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
         <div className="text-sm font-bold text-sky-400">Sanctuary Live Captions</div>
-        {!isActive && (
-          <div className="flex items-center gap-1 text-xs text-amber-400">
+        {!isConnected ? (
+          <div className="flex items-center gap-1 text-xs text-rose-400">
             <WifiOff size={14} />
-            <span>Waiting for broadcast…</span>
+            <span>Reconnecting… check your phone's internet</span>
           </div>
+        ) : (
+          !isActive && (
+            <div className="flex items-center gap-1 text-xs text-amber-400">
+              <WifiOff size={14} />
+              <span>Waiting for broadcast…</span>
+            </div>
+          )
         )}
       </div>
       <div className="flex-1 overflow-y-auto px-4 py-4 flex flex-col gap-3">

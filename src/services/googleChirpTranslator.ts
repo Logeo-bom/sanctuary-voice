@@ -8,6 +8,7 @@ import {
 } from '../utils/transcriptUtils';
 import { translateWithDownloadedNllb } from './offlineEdgeTranslator';
 import { apiUrl } from '../config/apiBase';
+import { buildChirpLanguageCodes } from '../utils/chirpLanguageCodes';
 
 // Operator access code for the paid Chirp proxy. Kept in memory by default; only saved on the device
 // when the operator ticks "Remember on this device" (anyone holding that device can then use Chirp).
@@ -125,12 +126,15 @@ export async function transcribeAndTranslateWithChirp(params: {
   recentContext?: string;
   /** Previous clip's transcript, when this clip starts with overlapping audio; its repeat is removed. */
   overlapPreviousTranscript?: string;
+  /** Operator toggle: the speaker also mixes in English, so recognize Cebuano + English together. */
+  mixEnglish?: boolean;
 }): Promise<ChirpTranslationResult> {
   const startTime = performance.now();
   // Never block with window.prompt(): it freezes the whole page (and live captions) until answered.
   if (!chirpAccessCode) requestChirpAccessCode(false);
   const base64Audio = await blobToBase64(params.audioBlob);
   const chirpLanguageCode = getChirpLanguageCode(params.sourceLanguageCode);
+  const languageCodes = buildChirpLanguageCodes(chirpLanguageCode, { mixEnglish: params.mixEnglish });
 
   const sttRes = await fetch(apiUrl('/api/chirp-transcribe'), {
     method: 'POST',
@@ -138,6 +142,7 @@ export async function transcribeAndTranslateWithChirp(params: {
     body: JSON.stringify({
       audioBase64: base64Audio,
       languageCode: chirpLanguageCode,
+      languageCodes,
       glossaryTerms: params.glossaryTerms,
     }),
   });

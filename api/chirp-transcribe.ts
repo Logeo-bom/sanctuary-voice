@@ -59,6 +59,29 @@ const ALLOWED_CHIRP_LANGUAGE_CODES = new Set([
   'jv-ID', 'su-ID', 'ta-IN', 'te-IN', 'my-MM', 'km-KH', 'lo-LA', 'ne-NP',
 ]);
 
+// Secondary languages a client may add for code-switching (e.g. a Cebuano pastor who also reads an
+// English Bible verse). Not valid as a primary source on their own here, but allowed as extras in
+// the `languageCodes` array. Kept inline (not imported from src/) for the same bundling reason.
+const ALLOWED_CHIRP_SECONDARY_CODES = new Set(['en-US']);
+const MAX_CHIRP_LANGUAGE_CODES = 4;
+
+// Validates and de-dupes the requested Chirp 2 `languageCodes` array. The primary is always first
+// and always kept; each additional code is accepted only if it is a known primary or an allowed
+// secondary, and the list is capped. Mirrors buildChirpLanguageCodes in src/utils (kept inline so
+// Vercel bundles this function cleanly). Exported for unit testing.
+export function buildValidatedLanguageCodes(primary: string, requested: string[]): string[] {
+  const out: string[] = [primary];
+  for (const raw of requested) {
+    const code = (typeof raw === 'string' ? raw : '').trim();
+    if (!code) continue;
+    if (out.length >= MAX_CHIRP_LANGUAGE_CODES) break;
+    if (out.some((existing) => existing.toLowerCase() === code.toLowerCase())) continue;
+    if (!ALLOWED_CHIRP_LANGUAGE_CODES.has(code) && !ALLOWED_CHIRP_SECONDARY_CODES.has(code)) continue;
+    out.push(code);
+  }
+  return out;
+}
+
 // Google's Speech Adaptation `phraseSets` has documented limits on phrase count/length per request;
 // keep the merged list comfortably under those so a bloated operator glossary can never cause the
 // whole recognize request to be rejected.
@@ -192,7 +215,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   try {
     const audioBase64 = req.body?.audioBase64;
-    const languageCode = req.body?.languageCode || 'ceb-PH';
+    const primaryLanguageCode = req.body?.languageCode || 'ceb-PH';
+    // Optional code-switching: the client may send a `languageCodes` array (primary first, plus
+    // secondaries like 'en-US') so Chirp 2 recognizes a speaker who mixes the local language with
+    // English. Fall back to the single primary when absent. Everything is re-validated below.
+    const requestedLanguageCodes = Array.isArray(req.body?.languageCodes)
+      ? (req.body.languageCodes as unknown[]).filter((c): c is string => typeof c === 'string')
+      : [primaryLanguageCode];
     const location = process.env.GOOGLE_CHIRP_LOCATION || 'us-central1';
     const glossaryTerms = Array.isArray(req.body?.glossaryTerms)
       ? (req.body.glossaryTerms as unknown[]).filter((t): t is string => typeof t === 'string')
@@ -202,9 +231,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         audioBase64.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(audioBase64)) {
       return res.status(400).json({ error: 'Invalid or oversized audio.' });
     }
-    if (!ALLOWED_CHIRP_LANGUAGE_CODES.has(languageCode)) {
+    if (!ALLOWED_CHIRP_LANGUAGE_CODES.has(primaryLanguageCode)) {
       return res.status(400).json({ error: 'Unsupported language.' });
     }
+    const languageCodes = buildValidatedLanguageCodes(primaryLanguageCode, requestedLanguageCodes);
 
     const serviceAccount = loadServiceAccount();
     if (!serviceAccount) {
@@ -219,13 +249,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const recognizeUrl = `https://${location}-speech.googleapis.com/v2/projects/${projectId}/locations/${location}/recognizers/_:recognize`;
 
-    const adaptationPhrases = buildAdaptationPhrases(glossaryTerms, languageCode);
+    const adaptationPhrases = buildAdaptationPhrases(glossaryTerms, primaryLanguageCode);
 
-    function buildRecognizeConfig(withAdaptation: boolean) {
+    function buildRecognizeConfig(codes: string[], withAdaptation: boolean) {
       return {
         config: {
           autoDecodingConfig: {},
-          languageCodes: [languageCode],
+          languageCodes: codes,
           model: 'chirp_2',
           features: { enableAutomaticPunctuation: true },
           ...(withAdaptation && adaptationPhrases.length > 0
@@ -242,29 +272,32 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       };
     }
 
-    let sttRes = await fetch(recognizeUrl, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(buildRecognizeConfig(true)),
-    });
+    function recognize(codes: string[], withAdaptation: boolean) {
+      return fetch(recognizeUrl, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(buildRecognizeConfig(codes, withAdaptation)),
+      });
+    }
 
-    // Fail-open: if Google rejects the request specifically because of the adaptation config (e.g.
-    // size/format limits exceeded), retry once without it rather than failing the whole transcription.
-    if (!sttRes.ok && sttRes.status >= 400 && sttRes.status < 500 && adaptationPhrases.length > 0) {
+    let sttRes = await recognize(languageCodes, true);
+
+    // Fail-open ladder: rather than failing the whole transcription, step down to a known-good
+    // request when Google rejects (4xx) a specific part of the config.
+    //  - adaptation issue (phrase-set size/format limits) -> drop the adaptation phrases
+    //  - multi-language issue (region/model doesn't accept several codes) -> use the primary only
+    if (!sttRes.ok && sttRes.status >= 400 && sttRes.status < 500) {
       const firstErrText = await sttRes.text();
-      if (/adaptation|phrase/i.test(firstErrText)) {
-        sttRes = await fetch(recognizeUrl, {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify(buildRecognizeConfig(false)),
-        });
-      } else if (!sttRes.ok) {
+      const adaptationIssue = adaptationPhrases.length > 0 && /adaptation|phrase/i.test(firstErrText);
+      const languageIssue = languageCodes.length > 1 && /language|locale|multiple|codes?/i.test(firstErrText);
+      if (languageIssue) {
+        sttRes = await recognize([primaryLanguageCode], !adaptationIssue);
+      } else if (adaptationIssue) {
+        sttRes = await recognize(languageCodes, false);
+      } else {
         return res.status(sttRes.status).json({ error: `Chirp 2 request failed: ${firstErrText.slice(0, 300)}` });
       }
     }
@@ -281,7 +314,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(200).json({
       transcript,
       confidence: typeof confidence === 'number' ? confidence : undefined,
-      languageCode,
+      languageCode: primaryLanguageCode,
+      languageCodes,
       provider: 'google-chirp-2',
     });
   } catch (err) {

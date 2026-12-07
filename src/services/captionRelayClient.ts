@@ -49,6 +49,21 @@ export function buildBroadcastOverlayUrl(sessionId: string, targetLangCode: stri
   return url.toString();
 }
 
+/**
+ * "Cast to the church TV": builds a URL to the full-screen, solid-background caption display
+ * (see TvCaptionView) meant to be opened in a browser ON a smart TV, Chromecast/Android TV, or a
+ * laptop plugged into the sanctuary screen. Unlike the OBS overlay above (transparent, for keying
+ * into a video production), this is a self-contained, high-contrast page a non-technical volunteer
+ * can just open and walk away from — no OBS/ProPresenter required.
+ */
+export function buildTvCaptionUrl(sessionId: string, targetLangCode: string): string {
+  const url = publicPageUrl();
+  url.search = '';
+  url.searchParams.set('tv', sessionId);
+  url.searchParams.set('lang', targetLangCode);
+  return url.toString();
+}
+
 export async function publishCaptionSegment(
   sessionId: string,
   segment: RelaySegmentPayload

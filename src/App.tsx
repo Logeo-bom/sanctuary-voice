@@ -83,11 +83,13 @@ import {
   createCaptionSessionId,
   buildListenerShareUrl,
   buildBroadcastOverlayUrl,
+  buildTvCaptionUrl,
   publishCaptionSegment,
 } from './services/captionRelayClient';
 import { CaptionShareQR } from './components/CaptionShareQR';
 import { ListenerCaptionView } from './components/ListenerCaptionView';
 import { BroadcastOverlayView } from './components/BroadcastOverlayView';
+import { TvCaptionView } from './components/TvCaptionView';
 import {
   type FlaggedCorrection,
   loadFlaggedCorrections,
@@ -183,6 +185,13 @@ export function App() {
   const [obsSessionId] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null;
     return new URLSearchParams(window.location.search).get('obs');
+  });
+  // "Cast to the church TV": if opened with `?tv=<sessionId>` (a smart TV / Chromecast / projector
+  // laptop opening the link), render the full-screen self-contained TV caption display instead of
+  // the operator app (see TvCaptionView).
+  const [tvSessionId] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    return new URLSearchParams(window.location.search).get('tv');
   });
 
   // Computed once per mount (user agent doesn't change mid-session) so the "TAB / Online (Desktop)"
@@ -421,6 +430,9 @@ export function App() {
   // in their own browser with zero install.
   const [captionShareSessionId, setCaptionShareSessionId] = useState<string | null>(null);
   const [isShareQrOpen, setIsShareQrOpen] = useState<boolean>(false);
+  // "Show on Church TV": a QR/link modal for opening the full-screen TV caption display on a smart
+  // TV, Chromecast, or projector laptop (see TvCaptionView + buildTvCaptionUrl).
+  const [isTvShareOpen, setIsTvShareOpen] = useState<boolean>(false);
   // Consolidated "Share" menu: previously "Share QR" and "Broadcast Overlay" were two separate,
   // similarly-styled buttons sitting side by side with jargon-y labels, which was confusing for
   // non-technical operators (no cue for which one to use, or that one targets individual phones
@@ -2299,6 +2311,11 @@ export function App() {
     return <BroadcastOverlayView sessionId={obsSessionId} targetLangName={langMeta?.name} />;
   }
 
+  if (tvSessionId) {
+    const langMeta = SUPPORTED_LANGUAGES.find((l) => l.code === listenerLangCode);
+    return <TvCaptionView sessionId={tvSessionId} targetLangName={langMeta?.name} />;
+  }
+
   return (
     <div className="min-h-screen bg-slate-950 flex items-center justify-center sm:p-6">
       {/* ANDROID PHONE MOCKUP FRAME */}
@@ -3452,6 +3469,25 @@ export function App() {
                   <button
                     type="button"
                     onClick={() => {
+                      if (!captionShareSessionId) {
+                        setCaptionShareSessionId(createCaptionSessionId());
+                      }
+                      setIsTvShareOpen(true);
+                      setIsShareMenuOpen(false);
+                    }}
+                    className="w-full text-left px-3 py-2.5 flex items-start gap-2.5 hover:bg-slate-800 transition cursor-pointer border-t border-slate-800"
+                  >
+                    <Tv className="w-4 h-4 text-emerald-400 mt-0.5 shrink-0" />
+                    <span>
+                      <span className="block text-xs font-semibold text-slate-100">Show on Church TV</span>
+                      <span className="block text-[10px] text-slate-400 mt-0.5">
+                        Scan with a smart TV or projector laptop to show big full-screen captions — no OBS needed.
+                      </span>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
                       setIsCompanionOpen(true);
                       setIsShareMenuOpen(false);
                     }}
@@ -3669,6 +3705,16 @@ export function App() {
           <CaptionShareQR
             shareUrl={buildListenerShareUrl(captionShareSessionId, targetLangCode)}
             onClose={() => setIsShareQrOpen(false)}
+          />
+        )}
+
+        {/* "Show on Church TV": QR/link to open the full-screen TV caption display on a screen */}
+        {isTvShareOpen && captionShareSessionId && (
+          <CaptionShareQR
+            shareUrl={buildTvCaptionUrl(captionShareSessionId, targetLangCode)}
+            onClose={() => setIsTvShareOpen(false)}
+            title="Show on Church TV"
+            description="On the TV's browser, scan this code (or open the copied link) to show full-screen captions. Then leave it running."
           />
         )}
 

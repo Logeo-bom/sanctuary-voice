@@ -357,14 +357,17 @@ export function App() {
     activeTierName: 'Pre-Paid Sanctuary Pass',
   });
 
+  // SECURITY: never seed a provider key from import.meta.env here. Vite inlines any VITE_* var
+  // into the public JS bundle at build time, which publishes the key to anyone who views source
+  // (this is how a leaked Google key got a Cloud project suspended). Real keys live server-side
+  // only (api/*, process.env, plus the short-lived /api/deepgram-token grant). The only client
+  // key is one the operator deliberately typed into Settings on this device.
   const [apiKey, setApiKey] = useState<string>(() => {
-    const envKey = import.meta.env.VITE_GEMINI_API_KEY as string | undefined;
-    return localStorage.getItem(STORAGE_KEY_GEMINI) || envKey || '';
+    return localStorage.getItem(STORAGE_KEY_GEMINI) || '';
   });
 
   const [deepgramKey, setDeepgramKey] = useState<string>(() => {
-    const envKey = import.meta.env.VITE_DEEPGRAM_API_KEY as string | undefined;
-    return localStorage.getItem(STORAGE_KEY_DEEPGRAM) || envKey || '';
+    return localStorage.getItem(STORAGE_KEY_DEEPGRAM) || '';
   });
 
   const [aiProvider, setAiProvider] = useState<'deepgram' | 'gemini'>('deepgram');

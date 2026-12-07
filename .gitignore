@@ -12,6 +12,15 @@ dist
 dist-ssr
 *.local
 
+# Secrets / environment — NEVER commit real API keys or service-account files.
+# (*.local above already covers .env.local; these cover the rest.)
+.env
+.env.*
+!.env.example
+*.pem
+*service-account*.json
+gcp-*.json
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

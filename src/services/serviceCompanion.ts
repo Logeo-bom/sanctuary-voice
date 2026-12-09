@@ -145,7 +145,10 @@ function formatClockTime(timestamp: number): string {
  * Renders the recap as shareable plain text (for Copy / native share). Kept plain so it pastes
  * cleanly into any messaging app.
  */
-export function formatCompanionAsText(companion: ServiceCompanion): string {
+export function formatCompanionAsText(
+  companion: ServiceCompanion,
+  highlightsOverride?: string[],
+): string {
   const lines: string[] = [];
   lines.push(`${companion.title} — ${companion.dateLabel}`);
   lines.push(`Translated to ${companion.targetLanguageName} from ${companion.sourceLanguageName}`);
@@ -157,9 +160,12 @@ export function formatCompanionAsText(companion: ServiceCompanion): string {
     lines.push('');
   }
 
-  if (companion.keyPoints.length > 0) {
+  // Prefer the AI-written highlights when the caller has them; otherwise the extractive ones.
+  const highlights =
+    highlightsOverride && highlightsOverride.length > 0 ? highlightsOverride : companion.keyPoints;
+  if (highlights.length > 0) {
     lines.push('Highlights:');
-    for (const p of companion.keyPoints) lines.push(`• ${p}`);
+    for (const p of highlights) lines.push(`• ${p}`);
     lines.push('');
   }
 

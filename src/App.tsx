@@ -26,6 +26,7 @@ import {
   ArrowLeftRight,
   ChevronDown,
   Users,
+  Languages,
   User,
   X,
   WifiOff,
@@ -131,6 +132,8 @@ const STORAGE_KEY_DISPLAY_STYLE = 'sanctuary_voice_display_style_v1';
 const STORAGE_KEY_MODE_HELP_SEEN = 'sanctuary_voice_mode_help_seen_v1';
 const STORAGE_KEY_QUICKSTART_SEEN = 'sanctuary_voice_quickstart_seen_v1';
 const STORAGE_KEY_CONVERSATION_MODE = 'sanctuary_voice_conversation_mode_v1';
+// Chirp code-switching: speaker mixes the local Chirp language (e.g. Cebuano) with English.
+const STORAGE_KEY_CHIRP_MIX_ENGLISH = 'sanctuary_voice_chirp_mix_english_v1';
 
 // Caption display modes. "continuous" (shown as "Reading") is the flowing live transcript;
 // "cards" (shown as "Review") shows each caption separately with its original text and 📖 markers.
@@ -209,6 +212,15 @@ export function App() {
   const [conversationMode, setConversationMode] = useState<boolean>(() => {
     try {
       return localStorage.getItem(STORAGE_KEY_CONVERSATION_MODE) === '1';
+    } catch {
+      return false;
+    }
+  });
+  // Code-switching: when on and a Chirp-only language (e.g. Cebuano) is the source, Chirp recognizes
+  // that language AND English together, for a pastor who mixes both (e.g. reading an English verse).
+  const [chirpMixEnglish, setChirpMixEnglish] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(STORAGE_KEY_CHIRP_MIX_ENGLISH) === '1';
     } catch {
       return false;
     }
@@ -467,6 +479,7 @@ export function App() {
 
   const speakersRef = useRef<StageSpeaker[]>(speakers);
   const speaker1LangRef = useRef<string>(speaker1SourceLang);
+  const chirpMixEnglishRef = useRef<boolean>(chirpMixEnglish);
   const targetLangRef = useRef<string>(targetLangCode);
   const voiceViewModeRef = useRef<string>(voiceViewMode);
   const apiKeyRef = useRef<string>(apiKey);
@@ -495,6 +508,10 @@ export function App() {
   useEffect(() => {
     speaker1LangRef.current = speaker1SourceLang;
   }, [speaker1SourceLang]);
+
+  useEffect(() => {
+    chirpMixEnglishRef.current = chirpMixEnglish;
+  }, [chirpMixEnglish]);
 
   useEffect(() => {
     targetLangRef.current = targetLangCode;
@@ -993,6 +1010,18 @@ export function App() {
     });
   };
 
+  const handleToggleChirpMixEnglish = () => {
+    setChirpMixEnglish((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(STORAGE_KEY_CHIRP_MIX_ENGLISH, next ? '1' : '0');
+      } catch {
+        // Storage unavailable (private mode); the choice just won't persist.
+      }
+      return next;
+    });
+  };
+
   const handleFlipConversation = () => {
     const current = { source: speaker1LangRef.current, target: targetLangRef.current };
     if (!canUseConversationMode(current, conversationValidators)) return;
@@ -1374,6 +1403,7 @@ export function App() {
             sourceLanguageCode: speaker1LangRef.current,
             targetLanguageCode: targetLangRef.current,
             glossaryTerms: customChurchGlossaryRef.current,
+            mixEnglish: chirpMixEnglishRef.current,
             recentContext: recentOriginalContext || undefined,
             overlapPreviousTranscript:
               info?.startsWithOverlap && previousChirp.sessionId === sessionId && previousChirp.text
@@ -2478,6 +2508,48 @@ export function App() {
               <span
                 className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all ${
                   conversationMode ? 'left-[18px]' : 'left-0.5'
+                }`}
+              />
+            </span>
+          </button>
+        )}
+
+        {/* Code-switching toggle: only meaningful for a Chirp-only source language (e.g. Cebuano),
+            where the pastor commonly mixes in English (e.g. reading a projected English verse). */}
+        {!isFocusMode && isChirpOnlyLanguage(speaker1SourceLang) && (
+          <button
+            type="button"
+            onClick={handleToggleChirpMixEnglish}
+            className={`mx-4 mt-2 px-3 py-1.5 rounded-xl border flex items-center justify-between gap-2 text-left transition cursor-pointer ${
+              chirpMixEnglish
+                ? 'bg-emerald-500/10 border-emerald-500/40'
+                : 'bg-slate-900/60 border-slate-800 hover:border-slate-700'
+            }`}
+            title="Turn on when the speaker mixes English with the local language (e.g. reading an English Bible verse)."
+          >
+            <span className="flex items-center gap-2 min-w-0">
+              <Languages
+                className={`w-4 h-4 shrink-0 ${chirpMixEnglish ? 'text-emerald-300' : 'text-slate-400'}`}
+              />
+              <span className="min-w-0">
+                <span
+                  className={`block text-[11px] font-semibold ${chirpMixEnglish ? 'text-emerald-100' : 'text-slate-200'}`}
+                >
+                  Speaker mixes in English
+                </span>
+                <span className="block text-[9px] text-slate-400 leading-tight truncate">
+                  Recognize the local language and English together.
+                </span>
+              </span>
+            </span>
+            <span
+              className={`w-9 h-5 rounded-full relative transition shrink-0 ${
+                chirpMixEnglish ? 'bg-emerald-500' : 'bg-slate-700'
+              }`}
+            >
+              <span
+                className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all ${
+                  chirpMixEnglish ? 'left-[18px]' : 'left-0.5'
                 }`}
               />
             </span>

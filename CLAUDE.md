@@ -115,3 +115,40 @@ team testing before any Play Store release. Remove that block before a Play Stor
   gate. Real accuracy needs a live field test. See the header comment in that file.
 - Test guides: `OFFLINE_FIELD_TEST.md` (offline check) and `SUNDAY_OPERATOR_CHECKLIST.md`
   (run-the-phone checklist).
+
+### 🔴 Blocked-on-keys — Google Cloud project suspended (2026-12-07)
+
+The Google Cloud project behind Chirp **and** Gemini was **suspended** after a service-account
+credential/API key was published publicly and harvested (the leak was outside this repo — git
+history, the live bundle, and the APK workflow were all verified clean, but the keys are
+compromised regardless). The live error was `invalid_grant — account not found`.
+
+**Impact:** both Chirp (Cebuano + the 15 dialects) and Gemini translation are down until keys are
+rotated. English→Deepgram→DeepL/other paths are unaffected.
+
+**Pending remediation (USER-SIDE — Claude cannot do these):**
+- Rotate ALL provider keys: `GEMINI_API_KEY`, `GOOGLE_CHIRP_SERVICE_ACCOUNT_KEY`, `DEEPGRAM_API_KEY`,
+  `DEEPL_API_KEY`.
+- Check the suspended project's billing for fraudulent charges.
+- Stand up a **fresh** Google Cloud project for Chirp; update `GOOGLE_CHIRP_SERVICE_ACCOUNT_KEY`,
+  `GOOGLE_CHIRP_PROJECT_ID`, `GOOGLE_CHIRP_LOCATION` in Vercel, then redeploy.
+- Submit the Google appeal for the suspended project.
+
+### New features shipped to main (green in tests/build, UNPROVEN live until the keys above return)
+
+- **Cebuano+English code-switching for Chirp** — a "Speaker mixes in English" toggle (shown only for
+  Chirp-only source languages) sends a `languageCodes` array (e.g. `['ceb-PH','en-US']`) so Chirp
+  recognizes both at once, matching a pastor reading projected English verses mid-Cebuano. Server
+  validates/caps the array and falls back to single-language if a region/model rejects it. See
+  `src/utils/chirpLanguageCodes.ts`, `api/chirp-transcribe.ts`, `src/services/googleChirpTranslator.ts`.
+- **AI Service Companion highlights** — `api/summarize-service.ts` (Gemini) writes 3–6 grounded
+  bullet highlights in the listener's language (shown with an "AI summary" badge); the prompt forbids
+  fabrication. Falls back to the existing extractive highlights when offline / no key / any error, so
+  it never breaks. See `src/services/companionSummary.ts`, `src/components/ServiceCompanionModal.tsx`.
+  (Its AI path needs Gemini, so it shows extractive highlights until the keys above return.)
+
+### Operational to-dos (not code)
+
+- The GitHub Action rebuilds `sanctuaryvoicetest.apk` on push to main — re-publish the fresh APK
+  (the previously shared one is several commits behind).
+- Verify two-way conversation mode and Cast-to-TV (`?tv=<id>` link) on real hardware / a smart TV.

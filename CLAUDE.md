@@ -140,6 +140,42 @@ exposed place; check the OLD suspended project's billing for fraud; set budget a
 projects; submit Google's appeal for the suspended project. Keys stay server-side only (Vercel
 `process.env`, `api/*`); the `VITE_*` client fallbacks were already removed (commit `2c22c25`).
 
+### MVP provider setup — move all paid providers under the company (plan, 2026-12-10)
+
+Sanctuary Voice is being released as the company's MVP, so all paid cloud providers should be owned
+and billed by the **company**, not a personal Gmail. Decision: go **paid** (not free tiers) for
+privacy — on paid tiers Google/DeepL/Deepgram contractually do **not** train on our data, which
+matters because what we send is live sermon content. (Free tiers, e.g. Gemini free or OpenRouter
+`:free` models, may log/train on prompts.) Note: "going paid" is **not** an upfront purchase — the
+APIs are pay-as-you-go per token/usage, billed monthly; a sermon summary is a few thousand tokens,
+so Gemini Flash costs roughly cents per service.
+
+**No code change needed** — `api/summarize-service.ts` already calls the Gemini API with
+`GEMINI_API_KEY`. The work is operational (user-side):
+
+Gemini (the immediate blocker — AI Companion summary):
+1. Use a **company-owned** Google account — NOT a developer's personal Gmail. Google Workspace is
+   **optional** (it only adds company-domain ownership + IT recovery, ~$6/user/mo); the practical MVP
+   path is one **dedicated shared company Gmail** (e.g. `sanctuaryvoice.ops@gmail.com`) whose
+   password/2FA-recovery the company holds in a shared password manager. Either way the point is the
+   same: the *company* owns the provider stack, not an individual who could leave. (Workspace is
+   worth revisiting later when the company formalizes.)
+2. Create a fresh project (e.g. `sanctuary-voice-prod`) — not the old suspended one.
+3. Attach the **company billing account** to it.
+4. Enable the **Generative Language API** (Gemini).
+5. Create a **restricted** API key (restrict to the Generative Language API), set it as
+   `GEMINI_API_KEY` in Vercel, redeploy. Then the Companion shows the real "AI summary" badge
+   instead of the extractive fallback.
+6. Set a **budget + email alerts** (e.g. $10 / $25) — required discipline after the Dec-7 leak.
+
+Everything else, same principle — put under company ownership + billing with budgets and key
+rotation: **Chirp** (`sanctuary-voice-chirp` → ideally a company `sanctuary-voice-prod` project),
+**Deepgram** (`DEEPGRAM_API_KEY`), **DeepL** (`DEEPL_API_KEY`). Keys stay server-side only (Vercel
+`process.env`, never the client bundle).
+
+Later/at scale (not now): **Vertex AI** for Gemini — enterprise data-governance, regional controls,
+service-account auth (like Chirp). Only worth it if a client demands enterprise data terms.
+
 ### New features shipped to main (green in tests/build; not yet proven on a live Cebuano service)
 
 - **Cebuano+English code-switching for Chirp** — a "Speaker mixes in English" toggle (shown only for

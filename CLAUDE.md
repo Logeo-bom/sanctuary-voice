@@ -132,7 +132,10 @@ the keys are compromised regardless). Live error was `invalid_grant — account 
   authenticates and reaches Gemini, but `/api/summarize-service` returns `402 — prepayment credits
   depleted`. So the **AI Service Companion summary** falls back to extractive highlights (harmless)
   until billing/credits are added to that Gemini project (or the key is reissued under a project with
-  free-tier quota). This is the only remaining open item from the incident.
+  free-tier quota). This is the only remaining open item from the incident. **Fix path:** set up a
+  dedicated **company Gmail** + a **$10 billing buffer** on a fresh Gemini project — see the
+  "MVP provider setup" section below. No code change; the AI summary turns on once the billed key is
+  in Vercel.
 - The operator access code (`CHIRP_OPERATOR_ACCESS_CODE`) was re-set in Vercel and still gates Chirp.
 
 **Still worth doing (USER-SIDE):** rotate `DEEPGRAM_API_KEY` / `DEEPL_API_KEY` if they lived in any
@@ -161,7 +164,8 @@ Gemini (the immediate blocker — AI Companion summary):
    same: the *company* owns the provider stack, not an individual who could leave. (Workspace is
    worth revisiting later when the company formalizes.)
 2. Create a fresh project (e.g. `sanctuary-voice-prod`) — not the old suspended one.
-3. Attach the **company billing account** to it.
+3. Attach the **company billing account** to it, funded with a small **$10 buffer** to start
+   (summaries cost ~cents each, so $10 lasts a long time).
 4. Enable the **Generative Language API** (Gemini).
 5. Create a **restricted** API key (restrict to the Generative Language API), set it as
    `GEMINI_API_KEY` in Vercel, redeploy. Then the Companion shows the real "AI summary" badge
@@ -193,6 +197,9 @@ service-account auth (like Chirp). Only worth it if a client demands enterprise 
 
 ### Operational to-dos (not code)
 
-- The GitHub Action rebuilds `sanctuaryvoicetest.apk` on push to main — re-publish the fresh APK
-  (the previously shared one is several commits behind).
+- The GitHub Action rebuilds `sanctuaryvoicetest.apk` on push to main. Latest build (commit
+  `fd0a3f0`, 2026-12-10) is published to Google Drive and shared with the team:
+  https://drive.google.com/file/d/1Yh9pQ3YH2bA8x2PEwjiDR90s2FG6Eczu/view?usp=sharing
+  (Re-publish + update this link whenever a newer build ships. Install tip: uninstall the old app
+  first if Android rejects the update on a debug-signature mismatch.)
 - Verify two-way conversation mode and Cast-to-TV (`?tv=<id>` link) on real hardware / a smart TV.

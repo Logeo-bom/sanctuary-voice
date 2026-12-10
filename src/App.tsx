@@ -110,6 +110,7 @@ import { ScreenWakeLockManager } from './utils/screenWakeLock';
 import {
   flipTurn,
   canUseConversationMode,
+  canAutoFollowConversation,
   describeTurn,
 } from './utils/conversationMode';
 import { CaptionText } from './components/CaptionText';
@@ -482,6 +483,7 @@ export function App() {
   const speakersRef = useRef<StageSpeaker[]>(speakers);
   const speaker1LangRef = useRef<string>(speaker1SourceLang);
   const chirpMixEnglishRef = useRef<boolean>(chirpMixEnglish);
+  const conversationModeRef = useRef<boolean>(conversationMode);
   const targetLangRef = useRef<string>(targetLangCode);
   const voiceViewModeRef = useRef<string>(voiceViewMode);
   const apiKeyRef = useRef<string>(apiKey);
@@ -514,6 +516,10 @@ export function App() {
   useEffect(() => {
     chirpMixEnglishRef.current = chirpMixEnglish;
   }, [chirpMixEnglish]);
+
+  useEffect(() => {
+    conversationModeRef.current = conversationMode;
+  }, [conversationMode]);
 
   useEffect(() => {
     targetLangRef.current = targetLangCode;
@@ -1000,6 +1006,23 @@ export function App() {
     conversationValidators
   );
 
+  // Hands-free Auto-Follow: a language is auto-detectable live only if Deepgram has a model for it
+  // (not a Chirp-only dialect) and it's a valid concrete target. When both sides qualify, conversation
+  // mode runs with no Flip; when a Chirp-only language is involved, it falls back to the manual Flip.
+  const autoFollowValidators = {
+    isSupported: SESSION_RECOVERY_VALIDATORS.isSupportedTargetLanguage,
+    isAutoDetectable: (code: string) =>
+      code !== 'auto' &&
+      !isChirpOnlyLanguage(code) &&
+      SESSION_RECOVERY_VALIDATORS.isSupportedTargetLanguage(code),
+  };
+  const isAutoFollowActive =
+    conversationMode &&
+    canAutoFollowConversation(
+      { source: speaker1SourceLang, target: targetLangCode },
+      autoFollowValidators
+    );
+
   const handleToggleConversationMode = () => {
     setConversationMode((prev) => {
       const next = !prev;
@@ -1196,6 +1219,8 @@ export function App() {
       backgroundNoiseNote?: string;
       latencyMs: number;
       isUncertain?: boolean;
+      /** Per-utterance translation target (Auto-Follow conversation mode). Defaults to the global target. */
+      targetLanguageCode?: string;
     }) => {
       const currentSpeakers = [...speakersRef.current];
       let speaker = currentSpeakers.find((s) => s.id === params.speakerId);
@@ -1294,7 +1319,7 @@ export function App() {
         detectedDialect: params.detectedDialect,
         originalText: params.originalText,
         translatedText: params.translatedText,
-        targetLanguageCode: targetLangRef.current,
+        targetLanguageCode: params.targetLanguageCode || targetLangRef.current,
         provider: params.provider,
         isFilteredOut: isMutedByLock,
         backgroundNoiseNote: params.backgroundNoiseNote,
@@ -1824,6 +1849,7 @@ export function App() {
                 translatedText: seg.translatedText,
                 provider: seg.provider,
                 latencyMs: seg.latencyMs,
+                targetLanguageCode: seg.targetLanguageCode,
               });
             },
             (err) => {
@@ -1859,6 +1885,19 @@ export function App() {
               setErrorNotice((current) => (current === DEEPGRAM_TRANSIENT_SOCKET_ERROR ? null : current));
             }
           );
+
+          // Hands-free Auto-Follow: when conversation mode is on and both languages are live-auto-
+          // detectable, let the socket detect each utterance's language and translate it into the
+          // other — no Flip. Must be set before connect() because it switches to the multilingual model.
+          if (
+            conversationModeRef.current &&
+            canAutoFollowConversation(
+              { source: speaker1LangRef.current, target: targetLangRef.current },
+              autoFollowValidators
+            )
+          ) {
+            wsClient.setAutoFollow(true, speaker1LangRef.current, targetLangRef.current);
+          }
 
           await wsClient.connect();
           deepgramWsRef.current = wsClient;
@@ -2498,7 +2537,9 @@ export function App() {
                   Face-to-face conversation
                 </span>
                 <span className="block text-[9px] text-slate-400 leading-tight truncate">
-                  One phone, take turns. Tap Flip to swap who's speaking.
+                  {isAutoFollowActive
+                    ? 'Hands-free: just talk — it follows both languages automatically.'
+                    : "One phone, take turns. Tap Flip to swap who's speaking."}
                 </span>
               </span>
             </span>
@@ -3590,9 +3631,18 @@ export function App() {
                 <Users className="w-4 h-4 text-indigo-300 shrink-0" />
                 <div className="min-w-0">
                   <div className="text-[10px] uppercase tracking-wide text-indigo-300/80 font-semibold">
-                    Face-to-face
+                    {isAutoFollowActive ? 'Face-to-face · Hands-free' : 'Face-to-face'}
                   </div>
-                  {canFlipConversation ? (
+                  {isAutoFollowActive ? (
+                    <div className="text-xs text-indigo-100 font-medium truncate">
+                      Just talk —{' '}
+                      {SUPPORTED_LANGUAGES.find((l) => l.code === speaker1SourceLang)?.name ||
+                        speaker1SourceLang}{' '}
+                      ⇄{' '}
+                      {SUPPORTED_LANGUAGES.find((l) => l.code === targetLangCode)?.name ||
+                        targetLangCode}
+                    </div>
+                  ) : canFlipConversation ? (
                     <div className="text-xs text-indigo-100 font-medium truncate">
                       Speaking:{' '}
                       {describeTurn(
@@ -3607,20 +3657,30 @@ export function App() {
                   )}
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={handleFlipConversation}
-                disabled={!canFlipConversation}
-                className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition shrink-0 ${
-                  canFlipConversation
-                    ? 'bg-indigo-500 text-slate-950 active:scale-95 cursor-pointer shadow-lg shadow-indigo-500/30'
-                    : 'bg-slate-800 text-slate-500 cursor-not-allowed'
-                }`}
-                title="Swap who is speaking"
-              >
-                <ArrowLeftRight className="w-4 h-4" />
-                Flip
-              </button>
+              {isAutoFollowActive ? (
+                <span
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold shrink-0 bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+                  title="Both languages are detected automatically — no need to flip."
+                >
+                  <ArrowLeftRight className="w-4 h-4" />
+                  Auto
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleFlipConversation}
+                  disabled={!canFlipConversation}
+                  className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition shrink-0 ${
+                    canFlipConversation
+                      ? 'bg-indigo-500 text-slate-950 active:scale-95 cursor-pointer shadow-lg shadow-indigo-500/30'
+                      : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                  }`}
+                  title="Swap who is speaking"
+                >
+                  <ArrowLeftRight className="w-4 h-4" />
+                  Flip
+                </button>
+              )}
             </div>
           )}
 

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   flipTurn,
   canUseConversationMode,
+  canAutoFollowConversation,
+  resolveAutoFollowTarget,
   describeTurn,
   type ConversationTurn,
 } from '../conversationMode';
@@ -10,6 +12,54 @@ const validators = {
   // Pretend the app supports exactly these three concrete languages.
   isSupported: (code: string) => ['en', 'ceb', 'es'].includes(code),
 };
+
+// 'ceb' (Cebuano) is Chirp-only here: transcribable but NOT live-auto-detectable.
+const autoValidators = {
+  isSupported: (code: string) => ['en', 'ceb', 'es', 'tl'].includes(code),
+  isAutoDetectable: (code: string) => ['en', 'es', 'tl'].includes(code),
+};
+
+describe('canAutoFollowConversation', () => {
+  it('allows a pair of two auto-detectable languages', () => {
+    expect(canAutoFollowConversation({ source: 'en', target: 'tl' }, autoValidators)).toBe(true);
+  });
+
+  it('rejects a pair where one side is Chirp-only (not auto-detectable)', () => {
+    expect(canAutoFollowConversation({ source: 'ceb', target: 'en' }, autoValidators)).toBe(false);
+  });
+
+  it('rejects an invalid two-way pair even if auto-detectable (same language)', () => {
+    expect(canAutoFollowConversation({ source: 'en', target: 'en' }, autoValidators)).toBe(false);
+  });
+
+  it("rejects an 'auto' side", () => {
+    expect(canAutoFollowConversation({ source: 'auto', target: 'tl' }, autoValidators)).toBe(false);
+  });
+});
+
+describe('resolveAutoFollowTarget', () => {
+  const pair: ConversationTurn = { source: 'en', target: 'tl' };
+
+  it('returns the other language when the detected side is the source', () => {
+    expect(resolveAutoFollowTarget('en', pair, 'tl')).toBe('tl');
+  });
+
+  it('returns the other language when the detected side is the target', () => {
+    expect(resolveAutoFollowTarget('tl', pair, 'tl')).toBe('en');
+  });
+
+  it('matches on the primary subtag, so en-US pairs with en', () => {
+    expect(resolveAutoFollowTarget('en-US', pair, 'tl')).toBe('tl');
+  });
+
+  it('falls back when the detected language is neither side', () => {
+    expect(resolveAutoFollowTarget('es', pair, 'tl')).toBe('tl');
+  });
+
+  it('falls back on an empty/unknown detection', () => {
+    expect(resolveAutoFollowTarget('', pair, 'tl')).toBe('tl');
+  });
+});
 
 describe('flipTurn', () => {
   it('swaps source and target', () => {

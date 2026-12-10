@@ -9,6 +9,7 @@ import {
 } from '../utils/transcriptUtils';
 import { apiUrl } from '../config/apiBase';
 import { shouldForceStallReconnect } from '../utils/socketStall';
+import { resolveAutoFollowTarget } from '../utils/conversationMode';
 
 export type DeepgramConnectionStatus = 'connecting' | 'live' | 'reconnecting' | 'fallback';
 
@@ -30,6 +31,12 @@ export interface DeepgramLiveSegment {
   provider?: 'deepl' | 'gemini' | 'google-neural';
   isFinal: boolean;
   latencyMs: number;
+  /**
+   * In hands-free Auto-Follow conversation mode the translation target is chosen per utterance from
+   * the detected language, so it can differ from the operator's configured target. When set, the UI
+   * tags the segment with this code instead of the global target. Absent in normal (one-direction) use.
+   */
+  targetLanguageCode?: string;
 }
 
 export type OnTranscriptCallback = (segment: DeepgramLiveSegment) => void;
@@ -75,6 +82,16 @@ export class DeepgramLiveWebSocket {
   private isReconnecting = false;
   private reconnectAttempts = 0;
   private accessToken = '';
+
+  // Hands-free "Auto-Follow" conversation mode: one phone, two people, no flipping. When on, the
+  // socket runs multilingual detection and each finished utterance is translated into whichever of
+  // the two languages it ISN'T in (see resolveAutoFollowTarget). `lastDetectedLang` biases the first
+  // translate toward the opposite of the previous turn (turns usually alternate), so the extra
+  // re-translate is rare.
+  private autoFollow = false;
+  private autoFollowA = '';
+  private autoFollowB = '';
+  private lastDetectedLang = '';
 
   constructor(
     apiKey: string,
@@ -137,7 +154,9 @@ export class DeepgramLiveWebSocket {
       try {
         // Deepgram live WebSocket configuration using raw 16kHz mono linear16 PCM
         // Eliminates WebM container/EBML header issues and guarantees instant reconnects
-        const isAuto = !this.sourceLang || this.sourceLang === 'auto';
+        // Auto-Follow needs per-utterance language detection, so it always uses the multilingual
+        // model even when a concrete source language was configured.
+        const isAuto = !this.sourceLang || this.sourceLang === 'auto' || this.autoFollow;
         const pcmParams = '&encoding=linear16&sample_rate=16000&channels=1';
 
         let wsUrl: string;
@@ -355,13 +374,43 @@ export class DeepgramLiveWebSocket {
 
     try {
       const contextStr = this.recentSourceSentences.slice(-2).join(' ').trim();
-      // Direct, word-for-word translation of the complete sentence with sermon context
-      const { translatedText, detectedLang, provider } = await this.translateAndDetect(
-        dedupedSentence,
-        this.sourceLang !== 'auto' ? this.sourceLang : 'auto',
-        this.targetLang,
-        contextStr
-      );
+
+      let translatedText: string;
+      let detectedLang: string;
+      let provider: 'deepl' | 'gemini' | 'google-neural' | undefined;
+      // The language this utterance was translated INTO. Normally the fixed target; in Auto-Follow
+      // it's chosen per utterance from the detected language.
+      let resolvedTarget = this.targetLang;
+
+      if (this.autoFollow && this.autoFollowA && this.autoFollowB) {
+        const pair = { source: this.autoFollowA, target: this.autoFollowB };
+        // Guess the target as the opposite of the previous turn's language (conversations alternate),
+        // translate once with auto-detect, then re-translate only if the guess was wrong.
+        const guessTarget = resolveAutoFollowTarget(this.lastDetectedLang, pair, this.autoFollowB);
+        const first = await this.translateAndDetect(dedupedSentence, 'auto', guessTarget, contextStr);
+        detectedLang = first.detectedLang;
+        resolvedTarget = resolveAutoFollowTarget(detectedLang, pair, guessTarget);
+        if (resolvedTarget !== guessTarget) {
+          const second = await this.translateAndDetect(dedupedSentence, 'auto', resolvedTarget, contextStr);
+          translatedText = second.translatedText;
+          provider = second.provider;
+        } else {
+          translatedText = first.translatedText;
+          provider = first.provider;
+        }
+        if (detectedLang) this.lastDetectedLang = detectedLang;
+      } else {
+        // Direct, word-for-word translation of the complete sentence with sermon context
+        const r = await this.translateAndDetect(
+          dedupedSentence,
+          this.sourceLang !== 'auto' ? this.sourceLang : 'auto',
+          this.targetLang,
+          contextStr
+        );
+        translatedText = r.translatedText;
+        detectedLang = r.detectedLang;
+        provider = r.provider;
+      }
 
       this.recentSourceSentences.push(dedupedSentence);
       if (this.recentSourceSentences.length > 3) {
@@ -384,6 +433,7 @@ export class DeepgramLiveWebSocket {
         provider,
         isFinal: true,
         latencyMs: 250,
+        ...(this.autoFollow ? { targetLanguageCode: resolvedTarget } : {}),
       });
     } catch {
       // Fallback
@@ -420,6 +470,21 @@ export class DeepgramLiveWebSocket {
     this.targetLang = targetLang;
     if (customGlossary !== undefined) {
       this.customChurchGlossary = customGlossary;
+    }
+  }
+
+  /**
+   * Enable/disable hands-free Auto-Follow for a two-language conversation. When enabled with both
+   * languages, the socket runs multilingual detection and routes each utterance's translation into
+   * the other language automatically (no Flip). Must be set before connecting (it changes the model
+   * URL); the primary language seeds the first turn's bias.
+   */
+  public setAutoFollow(enabled: boolean, langA?: string, langB?: string): void {
+    this.autoFollow = enabled && Boolean(langA) && Boolean(langB);
+    if (this.autoFollow) {
+      this.autoFollowA = langA as string;
+      this.autoFollowB = langB as string;
+      this.lastDetectedLang = langA as string;
     }
   }
 

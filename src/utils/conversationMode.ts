@@ -51,6 +51,49 @@ export function canUseConversationMode(
   return validators.isSupported(source) && validators.isSupported(target);
 }
 
+export interface AutoFollowValidators extends ConversationModeValidators {
+  /**
+   * True if `code` can be auto-detected on the live stream (Deepgram multilingual). Chirp-only
+   * dialects (e.g. Cebuano) can be transcribed but NOT auto-detected, so a pair involving one of
+   * them can't run hands-free — it falls back to the manual Flip.
+   */
+  isAutoDetectable: (code: string) => boolean;
+}
+
+/**
+ * Whether a hands-free "Auto-Follow" conversation can run with this pair — i.e. one phone, two
+ * people, no flipping: the app detects which of the two languages each utterance is in and
+ * translates it into the other automatically. Requires a valid two-way pair (see
+ * `canUseConversationMode`) where BOTH languages are live-auto-detectable.
+ */
+export function canAutoFollowConversation(
+  turn: ConversationTurn,
+  validators: AutoFollowValidators
+): boolean {
+  if (!canUseConversationMode(turn, validators)) return false;
+  return validators.isAutoDetectable(turn.source) && validators.isAutoDetectable(turn.target);
+}
+
+/**
+ * Pick the translation target for a just-detected utterance in a two-language conversation: return
+ * the OTHER language of the pair. Matching is case-insensitive on the primary subtag so regional
+ * variants (e.g. 'en' vs 'en-US') still pair up. If the detected language belongs to neither side
+ * (a stray third language, or an empty/unknown detection), returns `fallbackTarget` so one odd
+ * detection can't derail the conversation. Pure.
+ */
+export function resolveAutoFollowTarget(
+  detectedLang: string,
+  pair: ConversationTurn,
+  fallbackTarget: string
+): string {
+  const base = (code: string) => (code || '').toLowerCase().split('-')[0];
+  const d = base(detectedLang);
+  if (!d) return fallbackTarget;
+  if (d === base(pair.source)) return pair.target;
+  if (d === base(pair.target)) return pair.source;
+  return fallbackTarget;
+}
+
 /**
  * A short, human-readable label for the current direction, e.g. "English → Cebuano".
  * `nameOf` resolves a language code to its display name; it falls back to the raw code.

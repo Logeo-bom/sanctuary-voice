@@ -29,6 +29,7 @@ vi.mock('../../services/churchAudioEngine', () => ({
     stop() { mocks.stop(); }
   },
   preloadWhisperModel: vi.fn(),
+  getWhisperModelIdForLanguage: () => 'Xenova/whisper-tiny',
 }));
 
 function deferred<T>() {

@@ -329,7 +329,9 @@ export function App() {
     synthPadFilterEnabled: true,
     dynamicCompressorEnabled: true,
     highPassHz: 90,
-    chunkDurationSec: 4,
+    // 3.0s = snappier captions (shaves ~1s of lag, esp. on Chirp/Cebuano which batches each chunk
+    // before transcribing). Operators can raise it to 4/6s for more per-phrase context.
+    chunkDurationSec: 3,
     silenceGateDb: -48,
     selectedDeviceId: 'default',
     neuralVoiceIsolationEnabled: true,

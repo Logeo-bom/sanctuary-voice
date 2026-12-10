@@ -328,8 +328,8 @@ export const AcousticControlPanel: React.FC<AcousticControlPanelProps> = ({
             }
             className="w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-sky-500"
           >
-            <option value={3}>3.0 sec (Ultra-Fast Simultaneous)</option>
-            <option value={4}>4.0 sec (Balanced Sermon Flow - Recommended)</option>
+            <option value={3}>3.0 sec (Ultra-Fast Simultaneous - Recommended)</option>
+            <option value={4}>4.0 sec (Balanced Sermon Flow)</option>
             <option value={6}>6.0 sec (Full Sentence Dialect Context)</option>
           </select>
         </div>

@@ -11,7 +11,6 @@ import {
   BatteryCharging,
   Sparkles,
   Check,
-  Rows2,
   Trash2,
   Tv,
   AlignLeft,
@@ -261,7 +260,7 @@ export function App() {
   });
   const [segments, setSegments] = useState<TranslationSegment[]>([]);
 
-  // Voice filter: 'all' | 'auto' | 'split' | 'speaker_1' | 'speaker_2'
+  // Voice filter: 'all' (unified color-coded stream) | 'auto' | 'speaker_1' | 'speaker_2'
   const [voiceViewMode, setVoiceViewMode] = useState<string>('all');
   const [activeSpeakerId, setActiveSpeakerId] = useState<string>('speaker_1');
   const [displayStyle, setDisplayStyle] = useState<DisplayStyle>(() => {
@@ -1290,7 +1289,7 @@ export function App() {
       const mode = voiceViewModeRef.current;
       const isMutedByLock =
         speaker.isIgnored ||
-        (mode !== 'all' && mode !== 'split' && mode !== 'auto' && mode !== params.speakerId);
+        (mode !== 'all' && mode !== 'auto' && mode !== params.speakerId);
 
       // Scripture reference in this clip, or completed by it ("Juan kapitulo tres…" | "…bersikulo
       // dyes-sais"). The previous clip only counts if it is recent and from the same speaker.
@@ -2041,8 +2040,10 @@ export function App() {
   // that shape here on the client instead of over WebRTC data tracks:
   //   - `segments` / `speakers` = the single shared upstream stream (one DeepgramLiveWebSocket feeding
   //     both Speaker 1 and Speaker 2/Translator tracks, same as LiveKit's one-room-many-tracks model).
-  //   - `voiceViewMode` = this listener's local "subscription" choice ('all' | 'auto' | 'split' |
+  //   - `voiceViewMode` = this listener's local "subscription" choice ('all' | 'auto' |
   //     a specific speakerId), analogous to a LiveKit participant picking a track SID to subscribe to.
+  //     'all' is the unified color-coded stream (both speakers in one full-width, auto-scrolling feed) —
+  //     the default and the readable two-way view; a cramped 2-window split mode was removed.
   //   - `visibleSegments` below is the per-listener projection/filter over the shared stream, i.e. the
   //     client-side equivalent of LiveKit's per-subscriber track selection, without needing a WebRTC SFU.
   // If we ever outgrow in-browser filtering (e.g. true multi-device fan-out), this is the seam where a
@@ -2051,7 +2052,7 @@ export function App() {
   const visibleSegments = useMemo(() => {
     const ignoredIds = new Set(speakers.filter((s) => s.isIgnored).map((s) => s.id));
     const activeSegments = segments.filter((s) => !ignoredIds.has(s.speakerId));
-    if (voiceViewMode === 'all' || voiceViewMode === 'split') {
+    if (voiceViewMode === 'all') {
       return activeSegments;
     }
     if (voiceViewMode === 'auto') {
@@ -2076,14 +2077,6 @@ export function App() {
         shortLabel: 'Auto-Follow',
         color: '#818cf8',
         tag: 'Smart',
-      };
-    }
-    if (voiceViewMode === 'split') {
-      return {
-        label: '2-Window Split View',
-        shortLabel: '2 Windows',
-        color: '#fbbf24',
-        tag: 'Dual',
       };
     }
     const matchedSpeaker = speakers.find((s) => s.id === voiceViewMode);
@@ -2851,43 +2844,6 @@ export function App() {
                   );
                 })}
 
-                {/* 2 Windows Split View */}
-                <div className="pt-1 pb-0.5">
-                  <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-1 mb-1">
-                    Multi-Window Layout
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setVoiceViewMode('split');
-                    speechEngineRef.current?.stopAll();
-                    setIsVoiceSelectorOpen(false);
-                  }}
-                  className={`w-full p-2.5 rounded-xl border text-left flex items-center justify-between transition cursor-pointer ${
-                    voiceViewMode === 'split'
-                      ? 'bg-amber-500/10 border-amber-500/50 text-white'
-                      : 'bg-slate-950/60 border-slate-800/80 hover:border-slate-700 text-slate-300'
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-7 h-7 rounded-lg bg-amber-400/20 text-amber-400 flex items-center justify-center shrink-0">
-                      <Rows2 className="w-3.5 h-3.5" />
-                    </div>
-                    <div>
-                      <div className="text-xs font-semibold">
-                        🪟 2-Window Split View
-                      </div>
-                      <p className="text-[10px] text-slate-400 leading-tight mt-0.5">
-                        Side-by-side columns for Lead Preacher and Stage Interpreter
-                      </p>
-                    </div>
-                  </div>
-                  {voiceViewMode === 'split' && (
-                    <Check className="w-4 h-4 text-amber-400 shrink-0" />
-                  )}
-                </button>
               </div>
 
               {/* Modal Footer */}
@@ -3332,8 +3288,6 @@ export function App() {
                     ? 'Continuous Stream • Speaker 1'
                     : voiceViewMode === 'speaker_2'
                     ? 'Continuous Stream • Translator 2'
-                    : voiceViewMode === 'split'
-                    ? '2-Window Split Mode Ready'
                     : 'Ready in Church (Continuous Stream)'}
                 </h2>
                 {isListening ? (
@@ -3349,58 +3303,6 @@ export function App() {
                   </p>
                 )}
               </div>
-            </div>
-          ) : voiceViewMode === 'split' && speakers.length >= 2 ? (
-            /* 2-Window Split View (Top Window: Speaker 1, Bottom Window: Translator 2) */
-            <div className="h-full flex flex-col gap-3">
-              {speakers.slice(0, 2).map((spk) => {
-                const spkSegments = segments.filter((s) => s.speakerId === spk.id);
-                const displayName =
-                  spk.id === 'speaker_1'
-                    ? speaker1SourceLang === 'auto'
-                      ? 'Auto-Detect'
-                      : SUPPORTED_LANGUAGES.find((l) => l.code === speaker1SourceLang)?.name || speaker1SourceLang
-                    : spk.id === 'speaker_2'
-                    ? SUPPORTED_LANGUAGES.find((l) => l.code === targetLangCode)?.name || targetLangCode
-                    : spk.detectedLanguageName;
-
-                return (
-                  <div
-                    key={spk.id}
-                    className="flex-1 bg-slate-900/40 border border-slate-800 rounded-2xl flex flex-col overflow-hidden"
-                  >
-                    <div className="px-3 py-1.5 bg-slate-900 border-b border-slate-800 flex items-center justify-between text-[11px]">
-                      <div className="flex items-center gap-1.5 font-bold text-slate-200">
-                        <span
-                          className={`w-2 h-2 rounded-full ${
-                            activeSpeakerId === spk.id && isListening ? 'animate-pulse' : ''
-                          }`}
-                          style={{ backgroundColor: spk.accentColor }}
-                        />
-                        {spk.label} • {displayName}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setVoiceViewMode(spk.id)}
-                        className="text-sky-400 font-semibold cursor-pointer hover:underline"
-                      >
-                        Only This Voice
-                      </button>
-                    </div>
-                    <div className="flex-1 overflow-y-auto p-2.5 space-y-2">
-                      {spkSegments.length === 0 ? (
-                        <div className="h-full flex items-center justify-center text-center text-slate-500 text-xs">
-                          Waiting for {spk.label}...
-                        </div>
-                      ) : displayStyle === 'continuous' ? (
-                        renderContinuousStream(spkSegments, true)
-                      ) : (
-                        spkSegments.map((seg) => renderSegmentCard(seg, true))
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
             </div>
           ) : (
             /* Clean Single Scrollable Feed (Continuous Stream or Cards) */

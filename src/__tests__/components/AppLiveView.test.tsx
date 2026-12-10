@@ -64,7 +64,9 @@ describe('App Live Teleprompter & Stage Controls', () => {
     expect(screen.getByText(/Stage Voice Channel/i)).toBeInTheDocument();
     expect(screen.getByText(/All Voices \(Combined Stream\)/i)).toBeInTheDocument();
     expect(screen.getByText(/Auto-Follow Active Voice/i)).toBeInTheDocument();
-    expect(screen.getByText(/2-Window Split View/i)).toBeInTheDocument();
+    // The cramped 2-Window split option was removed; the unified color-coded stream
+    // ("All Voices") is the readable two-way view now, so split must NOT be offered.
+    expect(screen.queryByText(/2-Window Split View/i)).not.toBeInTheDocument();
 
     // Close with Close button
     const closeBtn = screen.getByTitle(/Close channel selector/i);

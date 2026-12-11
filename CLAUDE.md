@@ -138,6 +138,17 @@ the keys are compromised regardless). Live error was `invalid_grant — account 
   in Vercel.
 - The operator access code (`CHIRP_OPERATOR_ACCESS_CODE`) was re-set in Vercel and still gates Chirp.
 
+**Known limitation — no spoken audio when the target is Cebuano (captions are fine):** TTS runs
+through Google Translate TTS (`api/neural-tts.ts`, `translate_tts`) with browser voices as a backup.
+Neither has a **Cebuano (`ceb`) voice**, so when Cebuano is the translation target the earphone audio
+is **silent** (verified in a live two-way test 2026-12-11). The Cebuano *caption text* is correct both
+directions — only the spoken playback is missing. Other Chirp-only dialects without a Translate-TTS
+voice have the same gap. **Decision (2026-12-11): leave it silent for now** and revisit using **Gemini
+multilingual TTS** (`playGeminiStudioVoice` in `src/services/earphoneSpeechEngine.ts`, already wired for
+the `gemini-studio` engine) once the company Gemini billing is live — Cebuano quality there is unproven.
+Interim alternatives if silence is a problem: a nearest-voice fallback (speak Cebuano text with the
+Filipino/Tagalog `tl` voice — approximate but intelligible) or a "captions-only for Cebuano" UI label.
+
 **Still worth doing (USER-SIDE):** rotate `DEEPGRAM_API_KEY` / `DEEPL_API_KEY` if they lived in any
 exposed place; check the OLD suspended project's billing for fraud; set budget alerts on the new
 projects; submit Google's appeal for the suspended project. Keys stay server-side only (Vercel

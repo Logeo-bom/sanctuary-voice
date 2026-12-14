@@ -254,8 +254,9 @@ Pre-trip steps for the team are in **`OFFLINE_FOR_MISSIONS.md`**.
 ### Operational to-dos (not code)
 
 - The GitHub Action rebuilds `sanctuaryvoicetest.apk` on push to main. Latest build (commit
-  `fd0a3f0`, 2026-12-10) is published to Google Drive and shared with the team:
-  https://drive.google.com/file/d/1Yh9pQ3YH2bA8x2PEwjiDR90s2FG6Eczu/view?usp=sharing
+  `d287f8e`, 2026-12-14 — includes the Bible-book-name Chirp bias + scripture verse substitution) is
+  published to Google Drive and shared with the team:
+  https://drive.google.com/file/d/1-arKeoenCtizOCDQsM-ZeoaUbPqbTqRA/view?usp=sharing
   (Re-publish + update this link whenever a newer build ships. Install tip: uninstall the old app
   first if Android rejects the update on a debug-signature mismatch.)
 - Verify two-way conversation mode and Cast-to-TV (`?tv=<id>` link) on real hardware / a smart TV.

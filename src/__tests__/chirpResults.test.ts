@@ -44,9 +44,31 @@ describe('Chirp speech adaptation phrase list', () => {
   });
 
   it('caps the merged list at the documented maximum phrase count', () => {
-    const bigGlossary = Array.from({ length: 200 }, (_, i) => `term-${i}`);
+    const bigGlossary = Array.from({ length: 400 }, (_, i) => `term-${i}`);
     const phrases = buildAdaptationPhrases(bigGlossary);
-    expect(phrases.length).toBeLessThanOrEqual(100);
+    expect(phrases.length).toBeLessThanOrEqual(300);
+  });
+
+  it('keeps the operator glossary even when it would overflow the cap (priority ordering)', () => {
+    const bigGlossary = Array.from({ length: 400 }, (_, i) => `term-${i}`);
+    const phrases = buildAdaptationPhrases(bigGlossary);
+    expect(phrases).toContain('term-0');
+    expect(phrases).toContain('term-299');
+  });
+
+  it('biases toward Bible book names in spoken forms so verse citations are recognized', () => {
+    const phrases = buildAdaptationPhrases(undefined).map((p) => p.toLowerCase());
+    expect(phrases).toContain('jeremiah');
+    expect(phrases).toContain('jeremias');
+    expect(phrases).toContain('juan');
+    expect(phrases).toContain('salmo');
+  });
+
+  it('includes Bible book names for non-Cebuano Chirp languages too', () => {
+    const phrases = buildAdaptationPhrases(undefined, 'sw-KE').map((p) => p.toLowerCase());
+    expect(phrases).toContain('john');
+    // but NOT the Cebuano church seed, which is language-specific
+    expect(phrases).not.toContain('ikanapulo');
   });
 
   it('ignores non-string/empty entries without throwing', () => {

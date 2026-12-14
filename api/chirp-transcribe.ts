@@ -82,16 +82,53 @@ export function buildValidatedLanguageCodes(primary: string, requested: string[]
   return out;
 }
 
-// Google's Speech Adaptation `phraseSets` has documented limits on phrase count/length per request;
-// keep the merged list comfortably under those so a bloated operator glossary can never cause the
-// whole recognize request to be rejected.
-const MAX_ADAPTATION_PHRASES = 100;
+// Bible book names in the forms Filipino/Visayan preachers actually SAY aloud (English + the
+// Spanish/Cebuano/Tagalog spellings), fed to Chirp 2's Speech Adaptation so a spoken verse
+// citation is recognized as a real book name instead of garble. This directly targets a live
+// field-test failure where "Jeremias 29:11" and the quoted verse came back as nonsense. Kept
+// inline (NOT imported from `src/services/scriptureService.ts`, which holds the richer detection
+// map) for the same Vercel bundling reason as the terms above. Applied for EVERY Chirp language,
+// since references are cited in every dialect.
+const BIBLE_BOOK_ADAPTATION_PHRASES = [
+  // Old Testament
+  'Genesis', 'Henesis', 'Exodus', 'Exodo', 'Leviticus', 'Levitico', 'Numbers', 'Bilang',
+  'Deuteronomy', 'Deuteronomio', 'Joshua', 'Josue', 'Judges', 'Mga Maghuhukom', 'Hukom',
+  'Ruth', 'Rut', '1 Samuel', '2 Samuel', '1 Kings', '1 Hari', '2 Kings', '2 Hari',
+  '1 Chronicles', '1 Cronica', '2 Chronicles', '2 Cronica', 'Ezra', 'Esdras', 'Nehemiah',
+  'Nehemias', 'Esther', 'Ester', 'Job', 'Psalms', 'Salmo', 'Mga Salmo', 'Proverbs', 'Proverbio',
+  'Mga Panultihon', 'Panultihon', 'Ecclesiastes', 'Eclesiastes', 'Song of Solomon', 'Awit ni Solomon',
+  'Isaiah', 'Isaias', 'Jeremiah', 'Jeremias', 'Lamentations', 'Panaghoy', 'Ezekiel', 'Ezequiel',
+  'Daniel', 'Hosea', 'Oseas', 'Joel', 'Amos', 'Obadiah', 'Abdias', 'Jonah', 'Jonas', 'Micah',
+  'Mikas', 'Nahum', 'Naum', 'Habakkuk', 'Habakuk', 'Zephaniah', 'Sofonias', 'Haggai', 'Hageo',
+  'Zechariah', 'Zacarias', 'Malachi', 'Malakias',
+  // New Testament
+  'Matthew', 'Mateo', 'Mark', 'Marcos', 'Luke', 'Lucas', 'John', 'Juan', 'Acts', 'Mga Buhat',
+  'Buhat', 'Romans', 'Roma', 'Mga Taga-Roma', '1 Corinthians', '1 Corinto', '2 Corinthians',
+  '2 Corinto', 'Galatians', 'Galacia', 'Ephesians', 'Efeso', 'Philippians', 'Filipos',
+  'Colossians', 'Colosas', '1 Thessalonians', '1 Tesalonica', '2 Thessalonians', '2 Tesalonica',
+  '1 Timothy', '1 Timoteo', '2 Timothy', '2 Timoteo', 'Titus', 'Tito', 'Philemon', 'Filemon',
+  'Hebrews', 'Mga Hebreo', 'Hebreo', 'James', 'Santiago', '1 Peter', '1 Pedro', '2 Peter',
+  '2 Pedro', '1 John', '1 Juan', '2 John', '2 Juan', '3 John', '3 Juan', 'Jude', 'Judas',
+  'Revelation', 'Pinadayag', 'Gipadayag',
+];
+
+// Google's Speech Adaptation `phraseSets` has documented limits on phrase count/length per request.
+// Chirp 2 (Speech-to-Text v2) inline phrase sets allow thousands of entries, so this cap is a safety
+// cushion, not the API ceiling — raised from 100 to fit the operator glossary + the Cebuano church
+// seed + the full Bible book list together without truncating any of them.
+const MAX_ADAPTATION_PHRASES = 300;
 const MAX_PHRASE_LENGTH = 100;
 const ADAPTATION_BOOST = 10;
 
 export function buildAdaptationPhrases(glossaryTerms?: string[], languageCode = 'ceb-PH'): string[] {
-  const seedTerms = languageCode === 'ceb-PH' ? DEFAULT_CEBUANO_CHURCH_TERMS : [];
-  const merged = [...seedTerms, ...(Array.isArray(glossaryTerms) ? glossaryTerms : [])];
+  const churchTerms = languageCode === 'ceb-PH' ? DEFAULT_CEBUANO_CHURCH_TERMS : [];
+  // Order by priority so the cap never drops the most useful phrases: the operator's own glossary
+  // first (specific, human-chosen), then the church vocabulary, then the Bible book names.
+  const merged = [
+    ...(Array.isArray(glossaryTerms) ? glossaryTerms : []),
+    ...churchTerms,
+    ...BIBLE_BOOK_ADAPTATION_PHRASES,
+  ];
   const seen = new Set<string>();
   const result: string[] = [];
   for (const raw of merged) {

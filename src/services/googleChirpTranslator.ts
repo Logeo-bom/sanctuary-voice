@@ -81,10 +81,18 @@ export interface ChirpStageUtterance {
   isUncertain?: boolean;
 }
 
-// Below this, a clip is treated as noise and dropped (the server applies the same floor). Between
-// this and the usual confidence gate (0.35), the clip is shown marked "uncertain": in a church with
-// echo, most real Cebuano speech lands there, and hiding it made captions skip whole sentences.
-export const CHIRP_NOISE_FLOOR_CONFIDENCE = 0.15;
+// Below this, a Chirp clip is treated as unreliable and DROPPED *before* translation. This floor is
+// deliberately high (0.40) because a low-confidence Cebuano transcript doesn't fail loudly — the
+// neural translator turns garbled recognition into a confident, fluent, WRONG sentence (observed in a
+// field test: noise rendered as "the teeth of a triceratops could crush... branches and roots"). For a
+// sermon, "fail silent" (drop the clip) is far safer than "fail fluent" (invent words the preacher
+// never said). Clips between this floor and CHIRP_UNCERTAIN_CONFIDENCE are shown but marked "uncertain".
+// Raising this trades a few more skipped phrases for trustworthy captions; the raw Cebuano is still
+// shown (see the always-show-original rule in App.tsx) so nothing recognized is hidden.
+export const CHIRP_NOISE_FLOOR_CONFIDENCE = 0.4;
+
+// Surviving clips below this (but at/above the floor) are displayed with the "uncertain" marker.
+export const CHIRP_UNCERTAIN_CONFIDENCE = 0.6;
 
 export interface ChirpTranslationResult {
   utterances: ChirpStageUtterance[];
@@ -171,7 +179,7 @@ export async function transcribeAndTranslateWithChirp(params: {
   if (isLowConfidenceSegment(confidence, CHIRP_NOISE_FLOOR_CONFIDENCE)) {
     return { utterances: [], latencyMs: Math.round(performance.now() - startTime) };
   }
-  const isUncertain = isLowConfidenceSegment(confidence);
+  const isUncertain = isLowConfidenceSegment(confidence, CHIRP_UNCERTAIN_CONFIDENCE);
 
   // 2. Garble & loop stutter filter: catch repetitive loops like "mga nag-aab sa mga nag-aab..."
   if (isInternallyGarbledSentence(transcript) || isLikelyTtsEcho(transcript, [])) {

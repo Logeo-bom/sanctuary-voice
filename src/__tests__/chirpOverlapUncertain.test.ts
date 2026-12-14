@@ -63,15 +63,21 @@ describe('Chirp low-confidence speech is shown as uncertain', () => {
       ...extra,
     });
 
-  it('server keeps mid-confidence results and drops only noise', () => {
+  it('server keeps confident results and drops low-confidence pieces (0.40 floor)', () => {
     expect(selectChirpTranscript([
-      { alternatives: [{ transcript: 'Buhaton ta kini', confidence: 0.25 }] },
-      { alternatives: [{ transcript: 'noise', confidence: 0.1 }] },
-    ])).toEqual({ transcript: 'Buhaton ta kini', confidence: 0.25 });
+      { alternatives: [{ transcript: 'Buhaton ta kini', confidence: 0.5 }] },
+      { alternatives: [{ transcript: 'triceratops noise', confidence: 0.3 }] },
+    ])).toEqual({ transcript: 'Buhaton ta kini', confidence: 0.5 });
   });
 
-  it('marks a low-confidence clip uncertain instead of dropping it', async () => {
+  it('drops a below-floor clip (0.25) rather than translating garble into fluent nonsense', async () => {
     stubChirp('Buhaton ta kini', 0.25);
+    const result = await run();
+    expect(result.utterances).toHaveLength(0);
+  });
+
+  it('marks a mid-confidence clip (0.40-0.60) uncertain instead of dropping it', async () => {
+    stubChirp('Buhaton ta kini', 0.5);
     const result = await run();
     expect(result.utterances).toHaveLength(1);
     expect(result.utterances[0]).toMatchObject({ translatedText: 'EN: Buhaton ta kini', isUncertain: true });

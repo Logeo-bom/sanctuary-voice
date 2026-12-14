@@ -2245,7 +2245,7 @@ export function App() {
                       {seg.scriptureRef && (
                         <ScriptureMarker scriptureRef={seg.scriptureRef} onOpen={(ref) => void openScriptureRef(ref)} />
                       )}
-                      {showOriginalText && seg.originalText && (
+                      {(showOriginalText || isChirpOnlyLanguage(seg.sourceLanguageCode)) && seg.originalText && (
                         <span
                           className={`block not-italic text-slate-400/90 italic ${originalTextSizeClass} font-normal mt-0.5 group-hover:text-slate-300`}
                         >
@@ -2344,7 +2344,7 @@ export function App() {
           </div>
         </div>
 
-        {showOriginalText && (
+        {(showOriginalText || isChirpOnlyLanguage(seg.sourceLanguageCode)) && seg.originalText && (
           <p className={`text-slate-400 mb-1.5 italic ${originalTextSizeClass}`}>
             “<ScriptureText text={seg.originalText} onOpen={(ref) => void openScriptureRef(ref)} />”
           </p>

@@ -107,11 +107,14 @@ export function buildAdaptationPhrases(glossaryTerms?: string[], languageCode = 
   return result;
 }
 
-// Results below this confidence are treated as noise and dropped. Results between this floor and
-// MIN_SEGMENT_CONFIDENCE are kept: the app shows them marked "uncertain" instead of hiding them
-// (in a reverberant church most real speech lands there). Mirrors CHIRP_NOISE_FLOOR_CONFIDENCE in
-// src/services/googleChirpTranslator.ts.
-const NOISE_FLOOR_CONFIDENCE = 0.15;
+// Per-result confidence floor: individual Chirp result pieces below this are dropped here, BEFORE
+// they're joined into the returned transcript, so a garbled fragment can't poison the whole clip or
+// get translated into a confident-but-wrong sentence (a low-confidence Cebuano transcript doesn't
+// fail loudly — the neural translator invents fluent nonsense from it, e.g. a sermon clip rendered as
+// a sentence about "triceratops" teeth). Kept high (0.40) so only reasonably-recognized speech is
+// returned; the client then marks anything up to ~0.60 "uncertain". Mirrors CHIRP_NOISE_FLOOR_CONFIDENCE
+// in src/services/googleChirpTranslator.ts.
+const NOISE_FLOOR_CONFIDENCE = 0.4;
 
 export function selectChirpTranscript(results: Array<{
   alternatives?: Array<{ transcript?: string; confidence?: number }>;

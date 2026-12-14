@@ -115,6 +115,7 @@ import {
 import { CaptionText } from './components/CaptionText';
 import { ScriptureMarker } from './components/ScriptureMarker';
 import { ScriptureText } from './components/ScriptureText';
+import { ScriptureVerseBlock } from './components/ScriptureVerseBlock';
 import { ServiceCompanionModal } from './components/ServiceCompanionModal';
 
 const AUTO_DETECT_OPTION: LanguagePickerExtraOption[] = [
@@ -497,6 +498,9 @@ export function App() {
   const lastAutoScriptureRef = useRef<{ key: string; at: number }>({ key: '', at: 0 });
   // Fetched verses by "reference|language", reused when a 📖 marker in the captions is tapped.
   const scriptureCacheRef = useRef<Map<string, ScriptureData>>(new Map());
+  // In-flight verse lookups by the same key, so the card-open and the per-segment verse attachment
+  // triggered by one detection share a single network request instead of racing two.
+  const scriptureInflightRef = useRef<Map<string, Promise<ScriptureData | null>>>(new Map());
   const isSettingsOpenRef = useRef<boolean>(isSettingsOpen);
   const isVoiceSelectorOpenRef = useRef<boolean>(isVoiceSelectorOpen);
   const isScriptureExpandedRef = useRef<boolean>(isScriptureExpanded);
@@ -1176,13 +1180,21 @@ export function App() {
     });
   };
 
-  // Opens a verse in the scripture card, reusing an already-fetched copy (📖 markers, repeats).
-  const openScriptureRef = useCallback(
-    async (ref: { book: string; chapter: number; verseStart: number; verseEnd?: number }) => {
-      const lang = targetLangRef.current;
+  // Loads a verse in the listener's language, cache-backed and de-duped across concurrent callers
+  // (the card-open and the per-segment verse attachment). Returns null only on a real failure; the
+  // "Scripture passage referenced: ..." fallback is treated as not-a-verse so it isn't cached.
+  const loadScriptureVerse = useCallback(
+    async (
+      ref: { book: string; chapter: number; verseStart: number; verseEnd?: number },
+      lang: string
+    ): Promise<ScriptureData | null> => {
       const cacheKey = `${scriptureRefKey(ref)}|${lang}`;
-      let data = scriptureCacheRef.current.get(cacheKey) || null;
-      if (!data) {
+      const cached = scriptureCacheRef.current.get(cacheKey);
+      if (cached) return cached;
+      const inflight = scriptureInflightRef.current.get(cacheKey);
+      if (inflight) return inflight;
+      const promise = (async () => {
+        let data: ScriptureData | null = null;
         try {
           data = await fetchScriptureVerse({ rawMatch: scriptureRefKey(ref), ...ref }, lang);
         } catch {
@@ -1191,8 +1203,22 @@ export function App() {
         // Keep only real verses; a failed lookup can be retried by tapping the marker again.
         if (data && !data.text.startsWith('Scripture passage referenced:')) {
           scriptureCacheRef.current.set(cacheKey, data);
+        } else {
+          data = data && data.text.startsWith('Scripture passage referenced:') ? null : data;
         }
-      }
+        scriptureInflightRef.current.delete(cacheKey);
+        return data;
+      })();
+      scriptureInflightRef.current.set(cacheKey, promise);
+      return promise;
+    },
+    []
+  );
+
+  // Opens a verse in the scripture card, reusing an already-fetched copy (📖 markers, repeats).
+  const openScriptureRef = useCallback(
+    async (ref: { book: string; chapter: number; verseStart: number; verseEnd?: number }) => {
+      const data = await loadScriptureVerse(ref, targetLangRef.current);
       if (data) {
         setActiveScripture(data);
         setIsScriptureExpanded(false);
@@ -1201,7 +1227,7 @@ export function App() {
         setErrorNotice(`Couldn't load ${scriptureRefKey(ref)}. Check your connection and tap again.`);
       }
     },
-    []
+    [loadScriptureVerse]
   );
 
   const upsertSpeakerAndAppendSegment = useCallback(
@@ -1371,6 +1397,30 @@ export function App() {
       if (detectedScripture && !isRepeatScripture) {
         lastAutoScriptureRef.current = { key: detectedScriptureKey, at: Date.now() };
         void openScriptureRef(detectedScripture);
+        // Attach the authoritative verse to THIS segment once it resolves, so the caption shows the
+        // official scripture (and tap-to-speak reads it) instead of a possibly-garbled machine
+        // re-translation of the quoted words. Non-destructive: the recognized text stays on the
+        // segment and still renders; only runs when the segment was actually added (dedup above
+        // returns earlier), and shares the card-open's network request via the in-flight cache.
+        const verseSegmentId = newSegment.id;
+        const verseLang = newSegment.targetLanguageCode;
+        void loadScriptureVerse(detectedScripture, verseLang).then((data) => {
+          if (!data) return;
+          setSegments((prev) =>
+            prev.map((s) =>
+              s.id === verseSegmentId
+                ? {
+                    ...s,
+                    scriptureVerse: {
+                      reference: data.reference,
+                      translation: data.translation,
+                      text: data.text,
+                    },
+                  }
+                : s
+            )
+          );
+        });
       }
 
       const shouldSpeakInEarphones = !isMutedByLock && speechEngineRef.current;
@@ -1384,7 +1434,7 @@ export function App() {
         );
       }
     },
-    [openScriptureRef]
+    [openScriptureRef, loadScriptureVerse]
   );
 
   const processAudioChunk = useCallback(
@@ -2226,7 +2276,7 @@ export function App() {
                       key={seg.id}
                       onClick={() =>
                         speechEngineRef.current?.speakTranslation(
-                          seg.translatedText,
+                          seg.scriptureVerse?.text || seg.translatedText,
                           seg.targetLanguageCode,
                           true,
                           apiKeyRef.current
@@ -2245,6 +2295,7 @@ export function App() {
                       {seg.scriptureRef && (
                         <ScriptureMarker scriptureRef={seg.scriptureRef} onOpen={(ref) => void openScriptureRef(ref)} />
                       )}
+                      {seg.scriptureVerse && <ScriptureVerseBlock verse={seg.scriptureVerse} />}
                       {(showOriginalText || isChirpOnlyLanguage(seg.sourceLanguageCode)) && seg.originalText && (
                         <span
                           className={`block not-italic text-slate-400/90 italic ${originalTextSizeClass} font-normal mt-0.5 group-hover:text-slate-300`}
@@ -2304,7 +2355,7 @@ export function App() {
         key={seg.id}
         onClick={() =>
           speechEngineRef.current?.speakTranslation(
-            seg.translatedText,
+            seg.scriptureVerse?.text || seg.translatedText,
             seg.targetLanguageCode,
             true,
             apiKeyRef.current
@@ -2363,6 +2414,7 @@ export function App() {
           {seg.scriptureRef && (
             <ScriptureMarker scriptureRef={seg.scriptureRef} onOpen={(ref) => void openScriptureRef(ref)} />
           )}
+          {seg.scriptureVerse && <ScriptureVerseBlock verse={seg.scriptureVerse} />}
         </p>
       </div>
     );

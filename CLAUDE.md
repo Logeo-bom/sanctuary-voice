@@ -193,6 +193,22 @@ service-account auth (like Chirp). Only worth it if a client demands enterprise 
 
 ### New features shipped to main (green in tests/build; not yet proven on a live Cebuano service)
 
+- **Chirp biased toward Bible book names** — `buildAdaptationPhrases` in `api/chirp-transcribe.ts` now
+  seeds all 66 books in the spoken forms Filipino/Visayan preachers use (English + Spanish/Cebuano:
+  Jeremias, Juan, Mateo, Salmo, Buhat, Pinadayag, ...), for every Chirp language. Operator glossary
+  leads the list so it's never crowded out; phrase cap raised 100→300. Fixes the field-test failure
+  where "Jeremias 29:11" and the quoted verse came back as garble.
+- **Scripture verse substitution** — when a verse reference is detected, the app fetches the canonical
+  verse in the listener's language and attaches it to that segment (`scriptureVerse` on
+  `TranslationSegment`), shown as a labeled 📖 block (`src/components/ScriptureVerseBlock.tsx`) and read
+  by tap-to-speak, instead of trusting a machine re-translation of the quoted words. Non-destructive:
+  the recognized Cebuano + machine translation are kept and still render; only attaches when a real
+  verse resolves. `openScriptureRef` was refactored onto a shared, in-flight-de-duped cache loader
+  (`loadScriptureVerse`). KNOWN GAP: the *automatic* earphone TTS at first appearance still speaks the
+  machine translation (the verse resolves a beat later, async); tap-to-speak and the on-screen block use
+  the official verse. Making auto-TTS wait for the verse is a follow-up (must not let a misdetection
+  drop real commentary).
+
 - **Cebuano+English code-switching for Chirp** — a "Speaker mixes in English" toggle (shown only for
   Chirp-only source languages) sends a `languageCodes` array (e.g. `['ceb-PH','en-US']`) so Chirp
   recognizes both at once, matching a pastor reading projected English verses mid-Cebuano. Server

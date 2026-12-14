@@ -41,6 +41,14 @@ export interface TranslationSegment {
   isUncertain?: boolean;
   /** Bible reference spoken in (or completed by) this clip; shown as a 📖 marker in the captions. */
   scriptureRef?: { book: string; chapter: number; verseStart: number; verseEnd?: number };
+  /**
+   * The authoritative verse text for `scriptureRef`, fetched in the listener's language and attached
+   * asynchronously after the clip is shown. When present, the UI shows this official verse (and
+   * tap-to-speak reads it) instead of trusting a machine re-translation of the quoted words, which
+   * is often wrong for low-resource languages. The recognized `originalText`/`translatedText` are
+   * kept and still shown — this is additive, never a replacement of the preacher's own words.
+   */
+  scriptureVerse?: { reference: string; translation: string; text: string };
 }
 
 export interface AudioProcessingConfig {

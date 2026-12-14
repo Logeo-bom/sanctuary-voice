@@ -206,6 +206,35 @@ service-account auth (like Chirp). Only worth it if a client demands enterprise 
   (Its AI path needs Gemini billing credits — pending, see above — so it shows extractive highlights
   for now.)
 
+### Offline for missions — models, licensing, pre-trip checklist
+
+The on-device offline stack (`src/services/offlineEdgeTranslator.ts` + the Whisper engine in
+`src/services/churchAudioEngine.ts`) is the right tool for missionaries with no internet, and both
+models are **free to download and run** (no API fees, ever, once the packs are on the phone):
+
+- **Whisper** (speech-to-text, `Xenova/whisper-tiny` ~40MB default, `Xenova/whisper-small` ~250MB for
+  Filipino/Visayan) — **MIT license, commercial-safe.**
+- **NLLB-200** (translation, `Xenova/nllb-200-distilled-600M`) — best offline coverage for Cebuano +
+  the regional dialects.
+
+**NLLB licensing — the nuance that matters (commercial vs. missionary):**
+- NLLB is **CC-BY-NC** = free and **permitted for *non-commercial* use**. Genuine missionary /
+  ministry use (a free tool, given away, not sold, no commercial advantage) **is** that non-commercial
+  use, so NLLB is fully fine there — keep it.
+- The license **only** becomes a problem for a **monetized company release** of the app. That decision
+  is legal/commercial and belongs to the company, not a code change. If the paid MVP must avoid CC-BY-NC,
+  the candidates researched: **Opus-MT** (CC-BY, commercial-OK, but **no Cebuano** offline model),
+  **MADLAD-400** (Apache, broad coverage, but ~12GB — too big for a phone), **SeamlessM4T** (also
+  CC-BY-NC). There is no drop-in that is commercial + phone-small + covers Cebuano today. Do NOT swap
+  the offline translator until the company makes that call.
+
+**Quality caveat:** offline works well for major source languages (English, Spanish, Tagalog) but is
+**weak for Cebuano/dialects** — Whisper has no strong Cebuano model and there is no good offline Cebuano
+STT anywhere. For Cebuano/dialects the cloud (Chirp) is far better; missionaries in those areas want at
+least intermittent internet. A higher-quality (larger) option if storage allows: `nllb-200-distilled-1.3B`.
+
+Pre-trip steps for the team are in **`OFFLINE_FOR_MISSIONS.md`**.
+
 ### Operational to-dos (not code)
 
 - The GitHub Action rebuilds `sanctuaryvoicetest.apk` on push to main. Latest build (commit

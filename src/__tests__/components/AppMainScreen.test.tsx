@@ -6,16 +6,33 @@ import { ScriptureVerseBlock } from '../../components/ScriptureVerseBlock';
 describe('New main screen (Bard 2026-12-15 layout)', () => {
   beforeEach(() => localStorage.clear());
 
-  it('shows the language bar, Speaker 1/2 and the Text / Audio / Both choice up front', async () => {
+  it('sermon mode: "Pastor speaks → I want it in", no Speaker 1/2, Text / Audio / Both up front', async () => {
     await act(async () => {
       render(<App />);
     });
-    expect(screen.getByRole('radiogroup', { name: /Who is talking/i })).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: '1' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getAllByText('Pastor speaks').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('I want it in').length).toBeGreaterThan(0);
+    expect(screen.queryByRole('radiogroup', { name: /Who is talking/i })).not.toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /^Both$/ })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByRole('button', { name: /Open menu/i })).toBeInTheDocument();
     // Old clutter is gone from the main screen.
     expect(screen.queryByText(/Face-to-face conversation/i)).not.toBeInTheDocument();
+  });
+
+  it('face-to-face mode brings back Speaker 1 / 2 and the neutral labels', async () => {
+    await act(async () => {
+      render(<App />);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Open menu/i }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByText(/Face-to-face conversation/i));
+    });
+    expect(screen.getByRole('radiogroup', { name: /Who is talking/i })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: '1' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getAllByText('Speaker language').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Translate to').length).toBeGreaterThan(0);
   });
 
   it('Audio mode hides the text and says it is playing in the earphones; Text mode turns audio off', async () => {

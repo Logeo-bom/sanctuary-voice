@@ -122,6 +122,14 @@ import { MenuSection, MenuSheet } from './components/MenuSheet';
 import { buildBibleGatewayUrl } from './utils/bibleGatewayLink';
 import { describeDetectedSource } from './utils/detectedLanguage';
 import {
+  DEFAULT_PASTOR_SPEAKER_ID,
+  PASTOR_ONLY_MODE,
+  isHiddenByVoiceFilter,
+  otherVoiceSegments,
+  switchPastor,
+  unhideAll,
+} from './utils/pastorLock';
+import {
   BOOST_MAX_DB,
   BOOST_MIN_DB,
   PRESET_GAIN_DB,
@@ -298,8 +306,11 @@ export function App() {
   });
   const [segments, setSegments] = useState<TranslationSegment[]>([]);
 
-  // Voice filter: 'all' (unified color-coded stream) | 'auto' | 'speaker_1' | 'speaker_2'
-  const [voiceViewMode, setVoiceViewMode] = useState<string>('all');
+  // Voice filter: 'pastor' (default for a sermon: only the main voice is shown/spoken/broadcast, see
+  // src/utils/pastorLock.ts) | 'all' (unified color-coded stream) | 'auto' | a specific speaker id
+  const [voiceViewMode, setVoiceViewMode] = useState<string>(PASTOR_ONLY_MODE);
+  // Which diarized voice is the pastor in 'pastor' mode (first voice heard, until "Not the pastor?").
+  const [pastorSpeakerId, setPastorSpeakerId] = useState<string>(DEFAULT_PASTOR_SPEAKER_ID);
   const [activeSpeakerId, setActiveSpeakerId] = useState<string>('speaker_1');
   const [displayStyle, setDisplayStyle] = useState<DisplayStyle>(() => {
     try {
@@ -530,6 +541,7 @@ export function App() {
   const conversationModeRef = useRef<boolean>(conversationMode);
   const targetLangRef = useRef<string>(targetLangCode);
   const voiceViewModeRef = useRef<string>(voiceViewMode);
+  const pastorSpeakerIdRef = useRef<string>(pastorSpeakerId);
   const apiKeyRef = useRef<string>(apiKey);
   const deepgramKeyRef = useRef<string>(deepgramKey);
   const aiProviderRef = useRef<'deepgram' | 'gemini'>(aiProvider);
@@ -574,7 +586,8 @@ export function App() {
 
   useEffect(() => {
     voiceViewModeRef.current = voiceViewMode;
-  }, [voiceViewMode]);
+    pastorSpeakerIdRef.current = pastorSpeakerId;
+  }, [voiceViewMode, pastorSpeakerId]);
 
   useEffect(() => {
     apiKeyRef.current = apiKey;
@@ -1205,8 +1218,14 @@ export function App() {
 
   // While the source is Auto-Detect, show which language it actually heard most recently.
   const detectedSource = useMemo(
-    () => describeDetectedSource(segments, speaker1SourceLang, SUPPORTED_LANGUAGES),
-    [segments, speaker1SourceLang]
+    () =>
+      describeDetectedSource(
+        segments,
+        speaker1SourceLang,
+        SUPPORTED_LANGUAGES,
+        voiceViewMode === PASTOR_ONLY_MODE && !conversationMode ? pastorSpeakerId : 'speaker_1'
+      ),
+    [segments, speaker1SourceLang, voiceViewMode, conversationMode, pastorSpeakerId]
   );
   const detectedSourceLanguageName = detectedSource?.status === 'known' ? detectedSource.name : null;
 
@@ -1495,10 +1514,13 @@ export function App() {
         setActiveSpeakerId(params.speakerId);
       }
 
-      const mode = voiceViewModeRef.current;
       const isMutedByLock =
         speaker.isIgnored ||
-        (mode !== 'all' && mode !== 'auto' && mode !== params.speakerId);
+        isHiddenByVoiceFilter(params.speakerId, {
+          mode: voiceViewModeRef.current,
+          pastorSpeakerId: pastorSpeakerIdRef.current,
+          conversationMode: conversationModeRef.current,
+        });
 
       // Scripture reference in this clip, or completed by it ("Juan kapitulo tres…" | "…bersikulo
       // dyes-sais"). The previous clip only counts if it is recent and from the same speaker.
@@ -2290,14 +2312,55 @@ export function App() {
     if (voiceViewMode === 'all') {
       return activeSegments;
     }
+    if (voiceViewMode === PASTOR_ONLY_MODE) {
+      return conversationMode ? activeSegments : activeSegments.filter((s) => s.speakerId === pastorSpeakerId);
+    }
     if (voiceViewMode === 'auto') {
       return activeSegments.filter((s) => s.speakerId === activeSpeakerId);
     }
     // Isolate a single speaker/language track for this listener (per-listener subscription projection)
     return activeSegments.filter((s) => s.speakerId === voiceViewMode);
-  }, [segments, speakers, voiceViewMode, activeSpeakerId]);
+  }, [segments, speakers, voiceViewMode, activeSpeakerId, pastorSpeakerId, conversationMode]);
+
+  // Pastor only: clips from other voices that were hidden, for the "Not the pastor?" chip.
+  const hiddenOtherVoices = useMemo(() => {
+    const ignoredIds = new Set(speakers.filter((s) => s.isIgnored).map((s) => s.id));
+    return otherVoiceSegments(
+      segments.filter((s) => !ignoredIds.has(s.speakerId)),
+      { mode: voiceViewMode, pastorSpeakerId, conversationMode }
+    );
+  }, [segments, speakers, voiceViewMode, pastorSpeakerId, conversationMode]);
+
+  const handleNotThePastor = () => {
+    const ignoredIds = new Set(speakers.filter((s) => s.isIgnored).map((s) => s.id));
+    const result = switchPastor(
+      segments.filter((s) => !ignoredIds.has(s.speakerId)),
+      { mode: voiceViewMode, pastorSpeakerId, conversationMode }
+    );
+    if (!result) return;
+    speechEngineRef.current?.stopAll();
+    setPastorSpeakerId(result.pastorSpeakerId);
+    pastorSpeakerIdRef.current = result.pastorSpeakerId;
+    const byId = new Map(result.segments.map((s) => [s.id, s]));
+    setSegments((prev) => prev.map((s) => byId.get(s.id) ?? s));
+  };
+
+  const handleShowEveryVoice = () => {
+    setVoiceViewMode('all');
+    voiceViewModeRef.current = 'all';
+    const mutedIds = new Set(speakers.filter((s) => s.isIgnored).map((s) => s.id));
+    setSegments((prev) => unhideAll(prev, mutedIds));
+  };
 
   const currentVoiceModeMeta = useMemo(() => {
+    if (voiceViewMode === PASTOR_ONLY_MODE) {
+      return {
+        label: 'Pastor only (main voice)',
+        shortLabel: 'Pastor only',
+        color: '#34d399',
+        tag: 'Sermon',
+      };
+    }
     if (voiceViewMode === 'all') {
       return {
         label: 'All Voices (Combined)',
@@ -2692,6 +2755,7 @@ export function App() {
         {!isFocusMode && (
           <div className="px-3 pt-2.5 pb-2 bg-slate-900/60 border-b border-slate-900 space-y-2 shrink-0 animate-in fade-in duration-200">
             <div className="flex items-start gap-2">
+              {conversationMode && (
               <div className="flex flex-col gap-1 shrink-0" role="radiogroup" aria-label="Who is talking">
                 {([1, 2] as const).map((turn) => {
                   const active = isAutoFollowActive || (conversationMode ? conversationTurn === turn : turn === 1);
@@ -2720,11 +2784,14 @@ export function App() {
                   );
                 })}
               </div>
+              )}
 
               <div className="flex-1 min-w-0">
-                <label className="block text-[10px] text-slate-400 font-medium mb-1">Speaker language</label>
+                <label className="block text-[10px] text-slate-400 font-medium mb-1">
+                  {conversationMode ? 'Speaker language' : 'Pastor speaks'}
+                </label>
                 <LanguagePicker
-                  label="Speaker language"
+                  label={conversationMode ? 'Speaker language' : 'Pastor speaks'}
                   value={speaker1SourceLang}
                   languages={SUPPORTED_LANGUAGES}
                   onChange={handleChangeSpeaker1Language}
@@ -2764,9 +2831,11 @@ export function App() {
               <ArrowRight className="w-4 h-4 text-slate-500 mt-7 shrink-0" />
 
               <div className="flex-1 min-w-0">
-                <label className="block text-[10px] text-sky-400 font-semibold mb-1">Translate to</label>
+                <label className="block text-[10px] text-sky-400 font-semibold mb-1">
+                  {conversationMode ? 'Translate to' : 'I want it in'}
+                </label>
                 <LanguagePicker
-                  label="Translate to"
+                  label={conversationMode ? 'Translate to' : 'I want it in'}
                   value={targetLangCode}
                   languages={SUPPORTED_LANGUAGES}
                   onChange={handleChangeTargetLanguage}
@@ -2834,11 +2903,45 @@ export function App() {
 
               {/* Options List */}
               <div className="space-y-1.5">
+                {/* 0. Pastor only (default for a sermon) */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setVoiceViewMode(PASTOR_ONLY_MODE);
+                    voiceViewModeRef.current = PASTOR_ONLY_MODE;
+                    speechEngineRef.current?.stopAll();
+                    setIsVoiceSelectorOpen(false);
+                  }}
+                  className={`w-full p-2.5 rounded-xl border text-left flex items-center justify-between transition cursor-pointer ${
+                    voiceViewMode === PASTOR_ONLY_MODE
+                      ? 'bg-emerald-500/10 border-emerald-500/50 text-white'
+                      : 'bg-slate-950/60 border-slate-800/80 hover:border-slate-700 text-slate-300'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-7 h-7 rounded-lg bg-emerald-400/20 text-emerald-400 flex items-center justify-center shrink-0">
+                      <Mic className="w-3.5 h-3.5" />
+                    </div>
+                    <div>
+                      <div className="text-xs font-semibold flex items-center gap-1.5">
+                        <span>🎤 Pastor only (main voice)</span>
+                        <span className="text-[9px] px-1.5 py-0.2 rounded bg-emerald-400/20 text-emerald-300 font-normal">
+                          Default
+                        </span>
+                      </div>
+                      <p className="text-[10px] text-slate-400 leading-tight mt-0.5">
+                        Translates only the pastor and hides other voices (MC, congregation, a stage interpreter)
+                      </p>
+                    </div>
+                  </div>
+                  {voiceViewMode === PASTOR_ONLY_MODE && <Check className="w-4 h-4 text-emerald-400 shrink-0" />}
+                </button>
+
                 {/* 1. All Voices (Combined) */}
                 <button
                   type="button"
                   onClick={() => {
-                    setVoiceViewMode('all');
+                    handleShowEveryVoice();
                     speechEngineRef.current?.stopAll();
                     setIsVoiceSelectorOpen(false);
                   }}
@@ -2855,9 +2958,6 @@ export function App() {
                     <div>
                       <div className="text-xs font-semibold flex items-center gap-1.5">
                         <span>✨ All Voices (Combined Stream)</span>
-                        <span className="text-[9px] px-1.5 py-0.2 rounded bg-sky-400/20 text-sky-300 font-normal">
-                          Default
-                        </span>
                       </div>
                       <p className="text-[10px] text-slate-400 leading-tight mt-0.5">
                         Streams both speakers with color-coded badges
@@ -3417,7 +3517,37 @@ export function App() {
           ) : (
             /* Clean Single Scrollable Feed (Continuous Stream or Cards) */
             <>
-              {voiceViewMode !== 'all' && (
+              {/* Pastor only: a quiet note + one-tap fix when another voice was hidden. */}
+              {voiceViewMode === PASTOR_ONLY_MODE && hiddenOtherVoices.length > 0 && (
+                <div className="px-2.5 py-2 bg-emerald-500/10 border border-emerald-500/25 rounded-xl text-xs text-emerald-100 space-y-1.5">
+                  <div className="flex items-center gap-1.5 font-medium">
+                    <Mic className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                    <span>
+                      Pastor only — another voice was hidden ({hiddenOtherVoices.length}{' '}
+                      {hiddenOtherVoices.length === 1 ? 'line' : 'lines'}).
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleNotThePastor}
+                      className="px-2.5 py-1 rounded-lg bg-emerald-500 text-slate-950 font-bold cursor-pointer"
+                      title="The app is following the wrong person — switch to the other voice"
+                    >
+                      Not the pastor? Switch voice
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleShowEveryVoice}
+                      className="px-2 py-1 rounded-lg text-emerald-300 hover:text-white font-semibold cursor-pointer"
+                    >
+                      Show everyone
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {voiceViewMode !== 'all' && voiceViewMode !== PASTOR_ONLY_MODE && (
                 <div className="flex items-center justify-between px-2.5 py-1.5 bg-sky-500/10 border border-sky-500/25 rounded-xl text-xs text-sky-200">
                   <div className="flex items-center gap-1.5 font-medium">
                     <Radio className="w-3.5 h-3.5 text-sky-400 animate-pulse" />
@@ -3429,7 +3559,7 @@ export function App() {
                   </div>
                   <button
                     type="button"
-                    onClick={() => setVoiceViewMode('all')}
+                    onClick={handleShowEveryVoice}
                     className="text-sky-400 font-bold hover:text-white cursor-pointer"
                   >
                     Show All
@@ -4066,8 +4196,8 @@ export function App() {
               <p className="text-[12px] text-slate-400 mb-4">Four steps to start captioning a service.</p>
               <ol className="space-y-3 mb-5">
                 {[
-                  <>Set <span className="font-semibold text-sky-300">Speaker language</span> to the language the preacher speaks (e.g. Cebuano), or leave it on Auto-Detect.</>,
-                  <>Set <span className="font-semibold text-sky-300">Translate to</span> to the language you need, then pick <span className="font-semibold text-sky-300">Text</span>, <span className="font-semibold text-sky-300">Audio</span> (earphones) or <span className="font-semibold text-sky-300">Both</span>.</>,
+                  <>Set <span className="font-semibold text-sky-300">Pastor speaks</span> to the pastor's language (e.g. Cebuano), or leave it on Auto-Detect. The app translates only the pastor's voice.</>,
+                  <>Set <span className="font-semibold text-sky-300">I want it in</span> to the language you need, then pick <span className="font-semibold text-sky-300">Text</span>, <span className="font-semibold text-sky-300">Audio</span> (earphones) or <span className="font-semibold text-sky-300">Both</span>.</>,
                   <>Place the phone where it clearly hears the PA. If captions are faint, raise <span className="font-semibold text-sky-300">Distance Boost</span>.</>,
                   <>Tap the <span className="font-semibold text-sky-300">microphone</span> to start. Captions appear in a second or two. Afterwards, tap <span className="font-semibold text-sky-300">Save / Share</span> to keep the transcript. More options are under <span className="font-semibold text-sky-300">≡</span>.</>,
                 ].map((step, i) => (

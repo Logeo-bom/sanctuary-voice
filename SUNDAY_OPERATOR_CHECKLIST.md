@@ -22,11 +22,17 @@ almost everything are **restart the app** and letting it fall back to **Offline 
 - [ ] Put the phone in **airplane mode for 20 seconds**, confirm the badge turns to **Offline Mode**
       and captions still appear when you tap the mic, then turn airplane mode off and wait for
       **Cloud Mode** to return. This proves the offline backup is ready.
-- [ ] Set **Speaker language** to what the preacher speaks (e.g. Cebuano / Bisaya).
-- [ ] Set **Translate To (My Earphones)** to the language the audience needs.
+- [ ] **Sound source first — this matters more than any setting.** Best to worst:
+      1. A cable / wireless feed from the **sound desk with only the pastor's microphone** (no band,
+         no congregation, no echo).
+      2. The phone **next to a church loudspeaker**, away from the crowd and the band.
+      3. The phone in a pew (picks up everything around it — avoid if you can).
+- [ ] Set **Pastor speaks** to the pastor's language (e.g. Cebuano / Bisaya). Cebuano and the
+      regional dialects must be picked — they can't be auto-detected.
+- [ ] Set **I want it in** to the language the audience needs.
+- [ ] Leave **≡ → Stage voices** on **Pastor only** (the default). The app replaces the stage
+      interpreter, so a human interpreter should **not** also be speaking into the same sound.
 - [ ] Turn **Do Not Disturb on** so calls and notifications don't interrupt.
-- [ ] Place the phone where it clearly hears the PA — near a speaker or with a stable mic feed.
-      A quiet or muffled signal is the #1 cause of bad captions.
 
 ## 2-minute self-test (do this BEFORE people arrive — while there's still time to fix things)
 
@@ -57,6 +63,9 @@ almost everything are **restart the app** and letting it fall back to **Offline 
       by itself and captions continue on-device. It returns to **Cloud Mode** on its own when the
       internet is back.
 - [ ] Watch the phone temperature and battery. Plug in if it drops fast or gets hot.
+- [ ] If a green **"Pastor only — another voice was hidden"** note appears and the captions are
+      following the wrong person (e.g. the MC spoke first), tap **Not the pastor? Switch voice**.
+      (Only for languages the app can separate voices in — Cebuano and the dialects are always one voice.)
 
 ## After the service
 

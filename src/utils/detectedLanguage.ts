@@ -24,12 +24,14 @@ export function matchSupportedLanguage(code: string, languages: LanguageOption[]
 export function describeDetectedSource(
   segments: TranslationSegment[],
   sourceLang: string,
-  languages: LanguageOption[]
+  languages: LanguageOption[],
+  /** The voice being translated: the pastor (speaker_1 unless "Not the pastor?" switched it). */
+  primarySpeakerId = 'speaker_1'
 ): DetectedSourceLanguage | null {
   if (sourceLang !== 'auto') return null;
   for (let i = segments.length - 1; i >= 0; i--) {
     const seg = segments[i];
-    if (seg.speakerId !== 'speaker_1' || seg.isFilteredOut) continue;
+    if (seg.speakerId !== primarySpeakerId || seg.isFilteredOut) continue;
     if (seg.sourceLanguageUnsure || !seg.sourceLanguageCode || seg.sourceLanguageCode === 'auto') {
       return { status: 'unsure' };
     }

@@ -63,7 +63,7 @@ budget alert on the project meanwhile.
 ```bash
 npm run dev            # local dev server
 npm run build          # tsc -b && vite build (type-check + production build)
-npm test               # vitest run (42 files, 302 tests at last count)
+npm test               # vitest run (43 files, 309 tests at last count)
 npm run lint           # oxlint (warnings only; keep it error-free)
 npm run android:sync   # build web + copy into the Android project
 ```
@@ -140,6 +140,21 @@ test; default/unset = ON — see "Chirp operator access code").
     except "move closer" once Auto is maxed; (3) the bottom button cycles Auto → Front Row +2 → Pew +12
     → Back Row +22 → Auto, and ≡ → Listening has a fine 0–24 dB slider ("Custom") + Auto button. Choice
     persists per device (`sanctuary_voice_boost_v1`). Needs a live test in a real room.
+  - **Sermon mode vs. face-to-face (2026-12-15, the app's original purpose: replace the stage
+    interpreter and translate only the pastor).** With face-to-face OFF (default) the language bar
+    says **Pastor speaks → I want it in** and the Speaker 1/2 buttons are hidden; they (and the
+    "Speaker language → Translate to" labels) only appear with ≡ → Face-to-face ON. Next step
+    (not built yet): a "Listen to a sermon / Talk with someone" first screen and a split-screen
+    Talk mode, a Test-voice/earphone check, and a church QR that pre-sets the pastor's language.
+  - **Pastor only is the default voice filter** (`voiceViewMode = 'pastor'`, `src/utils/pastorLock.ts`):
+    only the pastor's voice is captioned, spoken and broadcast; other diarized voices (MC,
+    congregation, a human interpreter) are hidden (`isFilteredOut`). The pastor is assumed to be the
+    first voice Deepgram hears (`speaker_1`); a green chip "Pastor only — another voice was hidden ·
+    Not the pastor? Switch voice / Show everyone" fixes a wrong guess (switch re-marks all lines so the
+    screen, transcript and Companion follow). Face-to-face hides nothing. **Limit:** only the Deepgram
+    live path separates voices — Chirp (Cebuano + dialects) and offline Whisper put everything on one
+    voice, so a human interpreter talking into the same audio gets mixed in. Best fix is the sound
+    source: a sound-desk feed of the pastor's mic (now step 1 of `SUNDAY_OPERATOR_CHECKLIST.md`).
   - ≡ menu (`src/components/MenuSheet.tsx`): Mic/TAB source, Distance Boost slider, Stage voices, Face-to-face, Speaker mixes
     English (Chirp languages), Reading/Review, text size, original text, Full-screen text, Look up a
     verse, Clear captions (now asks first), live sharing (Phones QR / Screen / TV / Take-Home Companion),

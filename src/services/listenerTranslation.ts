@@ -71,6 +71,22 @@ export class ListenerTranslator {
     }
   }
 
+  /** Translates any text from a known language (e.g. a worship verse), cached. Null on failure. */
+  async textFrom(text: string, sourceLang: string, listenerLang: string): Promise<string | null> {
+    if (!text.trim() || !listenerLang) return null;
+    if (baseLang(sourceLang) === baseLang(listenerLang)) return text;
+    const key = `text|${baseLang(sourceLang)}|${baseLang(listenerLang)}|${text}`;
+    const cached = this.cache.get(key);
+    if (cached) return cached;
+    try {
+      const out = await this.translate(text, sourceLang || 'auto', listenerLang);
+      this.cache.set(key, out);
+      return out;
+    } catch {
+      return null;
+    }
+  }
+
   /** Translates a short fixed phrase (cue labels, the test-voice sentence), cached per language. */
   async phrase(english: string, listenerLang: string): Promise<string> {
     if (!listenerLang || baseLang(listenerLang) === 'en') return english;

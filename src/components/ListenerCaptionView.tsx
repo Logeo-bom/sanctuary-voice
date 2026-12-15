@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowDown, Headphones, Moon, Play, Sun, Type, Volume2, WifiOff, X } from 'lucide-react';
-import { CaptionListenerPoller, type RelayCue, type RelaySegment } from '../services/captionRelayClient';
+import { CaptionListenerPoller, type RelayCue, type RelayLyrics, type RelaySegment } from '../services/captionRelayClient';
+import { LyricsCard } from './LyricsCard';
 import {
   CUE_META,
   ListenerTranslator,
@@ -47,6 +48,7 @@ export function ListenerCaptionView({ sessionId, defaultLangCode, churchName, tr
   const [segments, setSegments] = useState<RelaySegment[]>([]);
   const [texts, setTexts] = useState<Record<string, string>>({});
   const [cue, setCue] = useState<RelayCue | null>(null);
+  const [lyrics, setLyrics] = useState<RelayLyrics | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [isActive, setIsActive] = useState(true);
   const [isConnected, setIsConnected] = useState(true);
@@ -90,7 +92,8 @@ export function ListenerCaptionView({ sessionId, defaultLangCode, churchName, tr
         }),
       setIsActive,
       setIsConnected,
-      setCue
+      setCue,
+      setLyrics
     );
     poller.start();
     return () => poller.stop();
@@ -385,6 +388,12 @@ export function ListenerCaptionView({ sessionId, defaultLangCode, churchName, tr
       </div>
 
       {cueBanner}
+
+      {lyrics && (
+        <div className="mx-4 mt-3 max-h-[45vh] overflow-y-auto">
+          <LyricsCard lyrics={lyrics} lang={settings.lang} translator={listenerTranslator} dim={dim} />
+        </div>
+      )}
 
       {settings.mode === 'audio' ? (
         <div className="flex-1 flex flex-col items-center justify-center text-center px-6 gap-3">

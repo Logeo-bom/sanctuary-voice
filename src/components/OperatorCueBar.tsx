@@ -20,9 +20,12 @@ const SHORT: Record<CueKind, string> = {
 export function OperatorCueBar({
   active,
   onSelect,
+  onOpenLyrics,
 }: {
   active: CueKind | null;
   onSelect: (cue: CueKind | null) => void;
+  /** Opens the worship song library (show lyrics on listeners' phones). */
+  onOpenLyrics?: () => void;
 }) {
   return (
     <div className="space-y-1">
@@ -50,6 +53,17 @@ export function OperatorCueBar({
             </button>
           );
         })}
+        {onOpenLyrics && (
+          <button
+            type="button"
+            onClick={onOpenLyrics}
+            title="Show worship song lyrics on every listener's phone"
+            className="shrink-0 px-2.5 py-1.5 rounded-full border text-xs font-semibold flex items-center gap-1 cursor-pointer bg-violet-500/15 border-violet-500/40 text-violet-200 hover:text-white"
+          >
+            <span aria-hidden="true">🎶</span>
+            Lyrics
+          </button>
+        )}
       </div>
     </div>
   );

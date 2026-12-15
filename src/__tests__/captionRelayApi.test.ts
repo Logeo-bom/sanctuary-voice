@@ -160,6 +160,6 @@ describe('caption relay (shared Upstash Redis store)', () => {
   it('reports a missing session as inactive', async () => {
     const fetchImpl = vi.fn(async () => new Response(JSON.stringify([{ result: [] }, { result: null }]))) as unknown as typeof fetch;
     const read = await upstashStore('https://r', 't', fetchImpl).read('nope');
-    expect(read).toEqual({ segments: [], cue: null, active: false });
+    expect(read).toEqual({ segments: [], cue: null, lyrics: null, active: false });
   });
 });

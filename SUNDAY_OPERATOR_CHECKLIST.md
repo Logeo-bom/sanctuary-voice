@@ -59,6 +59,9 @@ almost everything are **restart the app** and letting it fall back to **Offline 
 - [ ] While sharing is on, use the chips above the captions to tell everyone what's happening:
       🎵 Worship · 🙏 Prayer · 📖 Sermon · 📢 News · 🤲 Offering · 🧍 Stand · 🪑 Sit. Tap again to clear.
       Stand / Sit disappear by themselves after a minute.
+- [ ] **Worship songs:** tap **🎶 Lyrics** → pick a song → **Show**, then **Next** as the band moves
+      on (✕ to stop). Add songs before the service (paste lyrics, blank line between verses; add the
+      church's own translation if you have one). Only show lyrics your church is licensed to display.
 - [ ] For the projector / livestream: use **≡ → Send to Screen/Stream** as an OBS/ProPresenter
       browser source.
 - [ ] If the code card appears above the controls, type the code once. Captions keep running while

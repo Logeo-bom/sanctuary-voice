@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { CaptionListenerPoller, type RelayCue, type RelaySegment } from '../services/captionRelayClient';
+import { CaptionListenerPoller, type RelayCue, type RelayLyrics, type RelaySegment } from '../services/captionRelayClient';
+import { LyricsCard } from './LyricsCard';
 import { CUE_META, ListenerTranslator, isCueVisible } from '../services/listenerTranslation';
 import { useCueLabel } from '../utils/useCueLabel';
 
@@ -24,6 +25,7 @@ export function TvCaptionView({ sessionId, targetLangName, targetLangCode }: TvC
   const [latestSegment, setLatestSegment] = useState<RelaySegment | null>(null);
   const [isConnected, setIsConnected] = useState(true);
   const [cue, setCue] = useState<RelayCue | null>(null);
+  const [lyrics, setLyrics] = useState<RelayLyrics | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [translator] = useState(() => new ListenerTranslator());
 
@@ -45,7 +47,8 @@ export function TvCaptionView({ sessionId, targetLangName, targetLangCode }: TvC
       },
       undefined,
       setIsConnected,
-      setCue
+      setCue,
+      setLyrics
     );
     pollerRef.current = poller;
     poller.start();
@@ -95,6 +98,13 @@ export function TvCaptionView({ sessionId, targetLangName, targetLangCode }: TvC
             {CUE_META[cue.kind].emoji}
           </span>
           <span className="text-3xl md:text-5xl font-bold">{cueLabel}</span>
+        </div>
+      )}
+
+      {/* Worship lyrics: big, in the screen's language with the original underneath */}
+      {lyrics && (
+        <div className="mx-8 mt-6">
+          <LyricsCard lyrics={lyrics} lang={targetLangCode} translator={translator} big />
         </div>
       )}
 

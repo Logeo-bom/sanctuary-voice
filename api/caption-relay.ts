@@ -31,6 +31,21 @@ export interface RelayCue {
   at: number;
 }
 
+/**
+ * Worship lyrics the operator is showing right now: one verse/chorus at a time, in the song's own
+ * language, plus any translations the church supplied (keyed by language code). Listeners without a
+ * church translation get a machine translation on their phone, labelled as such.
+ */
+export interface RelayLyrics {
+  title: string;
+  lang: string;
+  index: number;
+  total: number;
+  text: string;
+  translations: Record<string, string>;
+  at: number;
+}
+
 export const MAX_SEGMENTS_PER_SESSION = 40;
 // A permanent church QR reuses one session id every week. Only serve what was said recently, so a
 // visitor scanning it on Wednesday (or at the next service) never sees last Sunday's sermon.
@@ -41,13 +56,17 @@ const CODE_RE = /^[a-zA-Z]{2,3}([-_][a-zA-Z0-9]{2,8})?$/;
 export interface RelayStore {
   append(sessionId: string, segment: RelaySegment): Promise<number>;
   setCue(sessionId: string, cue: RelayCue | null): Promise<void>;
-  read(sessionId: string): Promise<{ segments: RelaySegment[]; cue: RelayCue | null; active: boolean }>;
+  setLyrics(sessionId: string, lyrics: RelayLyrics | null): Promise<void>;
+  read(
+    sessionId: string
+  ): Promise<{ segments: RelaySegment[]; cue: RelayCue | null; lyrics: RelayLyrics | null; active: boolean }>;
 }
 
 // --- In-memory store (fallback) -------------------------------------------------------------
 interface MemorySession {
   segments: RelaySegment[];
   cue: RelayCue | null;
+  lyrics?: RelayLyrics | null;
   updatedAt: number;
 }
 const memorySessions = new Map<string, MemorySession>();
@@ -69,10 +88,19 @@ export const memoryStore: RelayStore = {
     s.updatedAt = Date.now();
     memorySessions.set(sessionId, s);
   },
+  async setLyrics(sessionId, lyrics) {
+    prune();
+    const s = memorySessions.get(sessionId) || { segments: [], cue: null, updatedAt: 0 };
+    s.lyrics = lyrics;
+    s.updatedAt = Date.now();
+    memorySessions.set(sessionId, s);
+  },
   async read(sessionId) {
     prune();
     const s = memorySessions.get(sessionId);
-    return s ? { segments: s.segments, cue: s.cue, active: true } : { segments: [], cue: null, active: false };
+    return s
+      ? { segments: s.segments, cue: s.cue, lyrics: s.lyrics ?? null, active: true }
+      : { segments: [], cue: null, lyrics: null, active: false };
   },
 };
 
@@ -96,6 +124,7 @@ export function upstashStore(baseUrl: string, token: string, fetchImpl: typeof f
   };
   const segKey = (id: string) => `relay:${id}:segments`;
   const cueKey = (id: string) => `relay:${id}:cue`;
+  const lyricsKey = (id: string) => `relay:${id}:lyrics`;
 
   return {
     async append(sessionId, segment) {
@@ -118,10 +147,14 @@ export function upstashStore(baseUrl: string, token: string, fetchImpl: typeof f
           : [['SET', cueKey(sessionId), 'null', 'EX', SESSION_TTL_SECONDS]]
       );
     },
+    async setLyrics(sessionId, lyrics) {
+      await pipeline([['SET', lyricsKey(sessionId), JSON.stringify(lyrics), 'EX', SESSION_TTL_SECONDS]]);
+    },
     async read(sessionId) {
       const out = await pipeline([
         ['LRANGE', segKey(sessionId), 0, -1],
         ['GET', cueKey(sessionId)],
+        ['GET', lyricsKey(sessionId)],
       ]);
       const rawSegments = Array.isArray(out[0]?.result) ? (out[0].result as string[]) : [];
       const rawCue = typeof out[1]?.result === 'string' ? (out[1].result as string) : null;
@@ -139,7 +172,13 @@ export function upstashStore(baseUrl: string, token: string, fetchImpl: typeof f
       } catch {
         cue = null;
       }
-      return { segments, cue, active: segments.length > 0 || rawCue !== null };
+      let lyrics: RelayLyrics | null = null;
+      try {
+        lyrics = typeof out[2]?.result === 'string' ? (JSON.parse(out[2].result as string) as RelayLyrics | null) : null;
+      } catch {
+        lyrics = null;
+      }
+      return { segments, cue, lyrics, active: segments.length > 0 || rawCue !== null || lyrics !== null };
     },
   };
 }
@@ -152,6 +191,29 @@ export function resolveStore(env: Record<string, string | undefined> = process.e
 
 const cleanCode = (code: unknown): string | undefined =>
   typeof code === 'string' && CODE_RE.test(code) ? code : undefined;
+
+/** Validates and caps operator lyrics (they're shown to the public). */
+export function sanitizeLyrics(raw: Partial<RelayLyrics> | undefined): RelayLyrics | null {
+  if (!raw || typeof raw.text !== 'string' || !raw.text.trim()) return null;
+  const lang = cleanCode(raw.lang);
+  if (!lang) return null;
+  const translations: Record<string, string> = {};
+  if (raw.translations && typeof raw.translations === 'object') {
+    for (const [code, text] of Object.entries(raw.translations).slice(0, 12)) {
+      if (cleanCode(code) && typeof text === 'string' && text.trim()) translations[code] = text.slice(0, 2000);
+    }
+  }
+  const total = Math.max(1, Math.min(200, Math.floor(Number(raw.total) || 1)));
+  return {
+    title: String(raw.title || '').slice(0, 120),
+    lang,
+    index: Math.max(0, Math.min(total - 1, Math.floor(Number(raw.index) || 0))),
+    total,
+    text: raw.text.slice(0, 2000),
+    translations,
+    at: Date.now(),
+  };
+}
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -181,6 +243,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(200).json({ ok: true });
       }
 
+      // Operator worship lyrics (or clearing them with lyrics: null).
+      if (req.body && 'lyrics' in req.body) {
+        const raw = req.body.lyrics as Partial<RelayLyrics> | null;
+        if (raw === null) {
+          await store.setLyrics(sessionId, null);
+          return res.status(200).json({ ok: true });
+        }
+        const lyrics = sanitizeLyrics(raw);
+        if (!lyrics) return res.status(400).json({ error: 'Invalid lyrics' });
+        await store.setLyrics(sessionId, lyrics);
+        return res.status(200).json({ ok: true });
+      }
+
       const segment = req.body?.segment as Partial<RelaySegment> | undefined;
       if (!segment || typeof segment.translatedText !== 'string') {
         return res.status(400).json({ error: 'Missing segment payload' });
@@ -203,15 +278,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (req.method === 'GET') {
       const since = Number(req.query?.since || 0);
-      const { segments, cue, active } = await store.read(sessionId);
+      const { segments, cue, lyrics, active } = await store.read(sessionId);
       const cutoff = Date.now() - SERVICE_WINDOW_MS;
       const recent = segments.filter((s) => s.timestamp > cutoff);
       const recentCue = cue && cue.at > cutoff ? cue : null;
+      const recentLyrics = lyrics && lyrics.at > cutoff ? lyrics : null;
       return res.status(200).json({
         segments: since > 0 ? recent.filter((s) => s.timestamp > since) : recent,
         cue: recentCue,
+        lyrics: recentLyrics,
         // A channel that exists but has been quiet for hours is "waiting for the service", not live.
-        active: active && (recent.length > 0 || recentCue !== null),
+        active: active && (recent.length > 0 || recentCue !== null || recentLyrics !== null),
       });
     }
   } catch {

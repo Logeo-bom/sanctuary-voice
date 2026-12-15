@@ -29,6 +29,17 @@ export interface RelayCue {
   at: number;
 }
 
+/** The worship verse/chorus being shown right now (see api/caption-relay.ts). */
+export interface RelayLyrics {
+  title: string;
+  lang: string;
+  index: number;
+  total: number;
+  text: string;
+  translations: Record<string, string>;
+  at: number;
+}
+
 export interface RelaySegment extends RelaySegmentPayload {
   id: string;
   timestamp: number;
@@ -103,6 +114,22 @@ export async function publishCaptionCue(sessionId: string, cue: CueKind | null):
   }
 }
 
+/** Shows (or clears, with null) a worship verse on every listener's phone and the TV. */
+export async function publishCaptionLyrics(
+  sessionId: string,
+  lyrics: Omit<RelayLyrics, 'at'> | null
+): Promise<void> {
+  try {
+    await fetch(apiUrl(RELAY_ENDPOINT), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId, lyrics }),
+    });
+  } catch {
+    // Best-effort, like captions and cues.
+  }
+}
+
 // After this many consecutive failed polls (~4.5s at POLL_INTERVAL_MS), the listener is told the
 // connection is lost. A threshold above 1 keeps a single transient hiccup from flashing a warning.
 const CONNECTION_FAILURE_THRESHOLD = 3;
@@ -113,6 +140,7 @@ export class CaptionListenerPoller {
   private onActiveChange?: (active: boolean) => void;
   private onConnectionChange?: (connected: boolean) => void;
   private onCue?: (cue: RelayCue | null) => void;
+  private onLyrics?: (lyrics: RelayLyrics | null) => void;
   private sinceTimestamp = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
   private consecutiveFailures = 0;
@@ -126,13 +154,16 @@ export class CaptionListenerPoller {
     // and `true` when it recovers — distinct from onActiveChange, which reflects the broadcast itself.
     onConnectionChange?: (connected: boolean) => void,
     // The operator's current cue (Worship / Prayer / Stand …), or null when none is set.
-    onCue?: (cue: RelayCue | null) => void
+    onCue?: (cue: RelayCue | null) => void,
+    // The worship verse being shown, or null.
+    onLyrics?: (lyrics: RelayLyrics | null) => void
   ) {
     this.sessionId = sessionId;
     this.onSegments = onSegments;
     this.onActiveChange = onActiveChange;
     this.onConnectionChange = onConnectionChange;
     this.onCue = onCue;
+    this.onLyrics = onLyrics;
   }
 
   start(): void {
@@ -177,6 +208,7 @@ export class CaptionListenerPoller {
       this.registerSuccess();
       this.onActiveChange?.(Boolean(data.active));
       this.onCue?.(data.cue && typeof data.cue.kind === 'string' ? (data.cue as RelayCue) : null);
+      this.onLyrics?.(data.lyrics && typeof data.lyrics.text === 'string' ? (data.lyrics as RelayLyrics) : null);
       const segments: RelaySegment[] = data.segments || [];
       if (segments.length > 0) {
         this.sinceTimestamp = segments[segments.length - 1].timestamp;

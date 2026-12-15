@@ -89,11 +89,15 @@ import {
   buildTvCaptionUrl,
   publishCaptionSegment,
   publishCaptionCue,
+  publishCaptionLyrics,
   type CueKind,
 } from './services/captionRelayClient';
 import { OperatorCueBar } from './components/OperatorCueBar';
 import { ChurchQrModal } from './components/ChurchQrModal';
 import { TalkModeView } from './components/TalkModeView';
+import { SongLibraryModal } from './components/SongLibraryModal';
+import { LyricsControlBar } from './components/LyricsControlBar';
+import { buildLyricsPayload, loadSongs, saveSongs, type Song } from './utils/songLibrary';
 import { ModeChooser } from './components/ModeChooser';
 import {
   initialTalkLangs,
@@ -550,6 +554,10 @@ export function App() {
   );
   // Operator cue (Worship / Prayer / Stand …) currently shown on every listener's phone.
   const [activeCue, setActiveCue] = useState<CueKind | null>(null);
+  // Worship songs kept on this phone, and the one being shown to listeners (song + verse index).
+  const [songs, setSongs] = useState<Song[]>(() => loadSongs());
+  const [isSongLibraryOpen, setIsSongLibraryOpen] = useState<boolean>(false);
+  const [liveLyrics, setLiveLyrics] = useState<{ songId: string; index: number } | null>(null);
   const [isShareQrOpen, setIsShareQrOpen] = useState<boolean>(false);
   // "Show on Church TV": a QR/link modal for opening the full-screen TV caption display on a smart
   // TV, Chromecast, or projector laptop (see TvCaptionView + buildTvCaptionUrl).
@@ -1367,6 +1375,27 @@ export function App() {
       applyTalkTurn(person, pair);
     }
     if (!isListening) void toggleLiveMicrophone();
+  };
+
+  // --- Worship lyrics ------------------------------------------------------------------------
+  const liveSong = liveLyrics ? songs.find((s) => s.id === liveLyrics.songId) ?? null : null;
+
+  // Show verse `index` of `song` on every listener's phone and the TV (null = stop showing).
+  const showLyrics = (song: Song | null, index: number) => {
+    const sessionId = captionShareSessionIdRef.current;
+    if (!song) {
+      setLiveLyrics(null);
+      if (sessionId) void publishCaptionLyrics(sessionId, null);
+      return;
+    }
+    const i = Math.max(0, Math.min(song.stanzas.length - 1, index));
+    setLiveLyrics({ songId: song.id, index: i });
+    if (sessionId) void publishCaptionLyrics(sessionId, buildLyricsPayload(song, i));
+  };
+
+  const updateSongs = (next: Song[]) => {
+    setSongs(next);
+    saveSongs(next);
   };
 
   const detectedSource = useMemo(
@@ -3420,14 +3449,24 @@ export function App() {
 
         {/* Operator cues: only while captions are being shared with listeners' phones / TV. */}
         {captionShareSessionId && !isFocusMode && (
-          <div className="px-3 pt-2 shrink-0">
+          <div className="px-3 pt-2 shrink-0 space-y-2">
             <OperatorCueBar
               active={activeCue}
               onSelect={(cue) => {
                 setActiveCue(cue);
                 void publishCaptionCue(captionShareSessionId, cue);
               }}
+              onOpenLyrics={() => setIsSongLibraryOpen(true)}
             />
+            {liveSong && liveLyrics && (
+              <LyricsControlBar
+                song={liveSong}
+                index={liveLyrics.index}
+                onPrev={() => showLyrics(liveSong, liveLyrics.index - 1)}
+                onNext={() => showLyrics(liveSong, liveLyrics.index + 1)}
+                onStop={() => showLyrics(null, 0)}
+              />
+            )}
           </div>
         )}
 
@@ -4421,6 +4460,33 @@ export function App() {
                 : buildListenerShareUrl(captionShareSessionId, targetLangCode)
             }
             onClose={() => setIsShareQrOpen(false)}
+          />
+        )}
+
+        {isSongLibraryOpen && (
+          <SongLibraryModal
+            songs={songs}
+            languages={SUPPORTED_LANGUAGES}
+            defaultLang={speaker1SourceLang !== 'auto' ? speaker1SourceLang : 'en'}
+            onSave={(song) => {
+              const exists = songs.some((s) => s.id === song.id);
+              updateSongs(exists ? songs.map((s) => (s.id === song.id ? song : s)) : [...songs, song]);
+              // Editing the song being shown: refresh what listeners see.
+              if (liveLyrics?.songId === song.id) showLyrics(song, liveLyrics.index);
+            }}
+            onDelete={(id) => {
+              updateSongs(songs.filter((s) => s.id !== id));
+              if (liveLyrics?.songId === id) showLyrics(null, 0);
+            }}
+            onShow={(song) => {
+              showLyrics(song, 0);
+              if (activeCue !== 'worship' && captionShareSessionId) {
+                setActiveCue('worship');
+                void publishCaptionCue(captionShareSessionId, 'worship');
+              }
+              setIsSongLibraryOpen(false);
+            }}
+            onClose={() => setIsSongLibraryOpen(false)}
           />
         )}
 

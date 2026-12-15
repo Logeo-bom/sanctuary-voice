@@ -63,7 +63,7 @@ budget alert on the project meanwhile.
 ```bash
 npm run dev            # local dev server
 npm run build          # tsc -b && vite build (type-check + production build)
-npm test               # vitest run (47 files, 337 tests at last count)
+npm test               # vitest run (48 files, 346 tests at last count)
 npm run lint           # oxlint (warnings only; keep it error-free)
 npm run android:sync   # build web + copy into the Android project
 ```
@@ -182,6 +182,16 @@ reliable across serverless instances — strongly recommended before using the Q
   - **Operator cues** (`src/components/OperatorCueBar.tsx`): while sharing is on, a chip row
     (Worship / Prayer / Sermon / News / Offering / Stand / Sit) sets a cue that every QR listener and
     the TV display (`TvCaptionView`) show, translated into their language. Stand/Sit fade after 60 s.
+  - **Worship lyrics** (2026-12-16): the operator keeps a song library on the phone
+    (`src/utils/songLibrary.ts`, `src/components/SongLibraryModal.tsx`; localStorage
+    `sanctuary_voice_songs_v1`) — title, lyrics language, lyrics with a blank line between parts, and
+    optional church translations (same part order). Cue bar → 🎶 Lyrics → Show sets the Worship cue and
+    publishes verse 1; `LyricsControlBar` steps Previous/Next/Stop. Relay field `lyrics` (sanitized in
+    `sanitizeLyrics`, same 4 h window). Listeners/TV (`LyricsCard`, hook `useLyricsInLanguage`) see the
+    verse in their language — original, the church's translation, or a machine translation labelled
+    "to help you understand, not to sing" — with the original underneath to sing along. Lyrics are never
+    spoken by the earphone voice. Copyright: the editor reminds churches to show lyrics under their
+    licence (e.g. CCLI).
   - **Caption relay storage (`api/caption-relay.ts`) — ACTION NEEDED for real use:** in-memory on a
     serverless function only works when the operator and listeners hit the same warm instance, so
     listeners can randomly see nothing. The relay now uses **Upstash Redis** automatically when

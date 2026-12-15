@@ -93,6 +93,19 @@ import {
 } from './services/captionRelayClient';
 import { OperatorCueBar } from './components/OperatorCueBar';
 import { ChurchQrModal } from './components/ChurchQrModal';
+import { TalkModeView } from './components/TalkModeView';
+import { ModeChooser } from './components/ModeChooser';
+import {
+  initialTalkLangs,
+  loadAppMode,
+  loadSermonPair,
+  loadTalkLangs,
+  saveAppMode,
+  saveSermonPair,
+  saveTalkLangs,
+  type AppMode,
+  type LangPair,
+} from './utils/talkMode';
 import {
   buildChurchQrUrl,
   clearChurchChannel,
@@ -526,6 +539,12 @@ export function App() {
   // automatically, so the printed code works every Sunday with no extra taps.
   const [churchChannel, setChurchChannel] = useState<ChurchChannel | null>(() => loadChurchChannel());
   const [isChurchQrOpen, setIsChurchQrOpen] = useState<boolean>(false);
+  // Listen to a sermon vs. Talk with someone (null = not chosen yet → first-launch chooser).
+  const [appMode, setAppMode] = useState<AppMode | null>(() => loadAppMode());
+  // Talk mode: the two people's languages (1 = bottom/"me", 2 = top/across the table).
+  const [talkLangs, setTalkLangs] = useState<LangPair | null>(() => loadTalkLangs());
+  // The phone is saying a translation out loud (face-to-face): the mic is muted meanwhile.
+  const [isPhoneSpeaking, setIsPhoneSpeaking] = useState<boolean>(false);
   const [captionShareSessionId, setCaptionShareSessionId] = useState<string | null>(
     () => loadChurchChannel()?.id ?? null
   );
@@ -781,8 +800,32 @@ export function App() {
   useEffect(() => {
     const speechEngine = new EarphoneSpeechEngine(speechConfig);
     speechEngineRef.current = speechEngine;
+    // Face-to-face / Talk: the translation plays from the phone's speaker, so mute what the
+    // recognizer hears while it talks (plus a short tail for room echo) — otherwise the app hears
+    // its own voice and translates it back. Sermon mode (earphones) is never muted.
+    let unmuteTimer: number | null = null;
+    speechEngine.setPlaybackListener((playing) => {
+      if (unmuteTimer !== null) {
+        window.clearTimeout(unmuteTimer);
+        unmuteTimer = null;
+      }
+      if (playing) {
+        if (conversationModeRef.current) {
+          audioEngineRef.current?.setCaptureMuted(true);
+          setIsPhoneSpeaking(true);
+        }
+      } else {
+        unmuteTimer = window.setTimeout(() => {
+          audioEngineRef.current?.setCaptureMuted(false);
+          setIsPhoneSpeaking(false);
+        }, 450);
+      }
+    });
     return () => {
+      if (unmuteTimer !== null) window.clearTimeout(unmuteTimer);
+      speechEngine.setPlaybackListener(null);
       speechEngine.stopAll();
+      audioEngineRef.current?.setCaptureMuted(false);
     };
   }, [speechConfig]);
 
@@ -1250,6 +1293,82 @@ export function App() {
   };
 
   // While the source is Auto-Detect, show which language it actually heard most recently.
+  // --- Talk with someone (split screen) & mode switching --------------------------------
+  const isSupportedLang = SESSION_RECOVERY_VALIDATORS.isSupportedTargetLanguage;
+  const effectiveTalkLangs: LangPair =
+    talkLangs ??
+    initialTalkLangs(null, { source: speaker1SourceLang, target: targetLangCode }, isSupportedLang);
+
+  // Point the live pipeline at "person `turn` is speaking": source = their language, target = the other's.
+  const applyTalkTurn = (turn: 1 | 2, pair: LangPair) => {
+    const source = turn === 1 ? pair.a : pair.b;
+    const target = turn === 1 ? pair.b : pair.a;
+    if (targetLangRef.current !== target) handleChangeTargetLanguage(target);
+    if (speaker1LangRef.current !== source) handleChangeSpeaker1Language(source);
+    setConversationTurn(turn);
+  };
+
+  const setConversationModePersisted = (on: boolean) => {
+    setConversationMode(on);
+    conversationModeRef.current = on;
+    try {
+      localStorage.setItem(STORAGE_KEY_CONVERSATION_MODE, on ? '1' : '0');
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleChooseAppMode = (mode: AppMode) => {
+    saveAppMode(mode);
+    if (mode === 'talk' && appMode !== 'talk') {
+      // Remember the sermon setup so switching back restores it.
+      saveSermonPair({ a: speaker1LangRef.current, b: targetLangRef.current });
+      const pair = initialTalkLangs(
+        loadTalkLangs(),
+        { source: speaker1LangRef.current, target: targetLangRef.current },
+        isSupportedLang,
+        typeof navigator !== 'undefined' ? (navigator.language || 'en').split('-')[0] : 'en'
+      );
+      setTalkLangs(pair);
+      saveTalkLangs(pair);
+      setConversationModePersisted(true);
+      applyTalkTurn(1, pair);
+      // Talking needs the voice: the other person hears the translation from the phone.
+      if (!speechConfig.enabled) handleChangeOutputMode('both');
+    } else if (mode === 'sermon' && appMode === 'talk') {
+      if (isListening) void toggleLiveMicrophone();
+      setConversationModePersisted(false);
+      const sermon = loadSermonPair();
+      if (sermon) {
+        if (targetLangRef.current !== sermon.b) handleChangeTargetLanguage(sermon.b);
+        if (speaker1LangRef.current !== sermon.a) handleChangeSpeaker1Language(sermon.a);
+      }
+    }
+    setAppMode(mode);
+  };
+
+  const handleChangeTalkLang = (person: 1 | 2, code: string) => {
+    const pair = person === 1 ? { ...effectiveTalkLangs, a: code } : { ...effectiveTalkLangs, b: code };
+    setTalkLangs(pair);
+    saveTalkLangs(pair);
+    applyTalkTurn(conversationTurn, pair);
+  };
+
+  // A Talk button: start listening for that person (switching the languages if it was the other's
+  // turn). Tapping the active person's button again stops.
+  const handleTalk = (person: 1 | 2) => {
+    const pair = effectiveTalkLangs;
+    if (isListening && (isAutoFollowActive || person === conversationTurn)) {
+      void toggleLiveMicrophone();
+      return;
+    }
+    if (!isAutoFollowActive && person !== conversationTurn) {
+      speechEngineRef.current?.stopAll();
+      applyTalkTurn(person, pair);
+    }
+    if (!isListening) void toggleLiveMicrophone();
+  };
+
   const detectedSource = useMemo(
     () =>
       describeDetectedSource(
@@ -2790,6 +2909,21 @@ export function App() {
           </button>
         </header>
 
+        {appMode === 'talk' ? (
+          <TalkModeView
+            pair={effectiveTalkLangs}
+            languages={SUPPORTED_LANGUAGES}
+            onChangeLang={handleChangeTalkLang}
+            activeTurn={conversationTurn}
+            isListening={isListening}
+            isPhoneSpeaking={isPhoneSpeaking}
+            handsFree={isAutoFollowActive}
+            segments={visibleSegments}
+            onTalk={handleTalk}
+            errorNotice={errorNotice}
+          />
+        ) : (
+        <>
         {/* Language bar: who is talking (1 / 2) · what they speak (auto-detected, changeable) → what I
             want it in. Then the big Text / Audio / Both choice. */}
         {!isFocusMode && (
@@ -3768,9 +3902,41 @@ export function App() {
           {/* Android Home Gesture Pill */}
           <div className="w-28 h-1 bg-slate-800 rounded-full mx-auto mt-4 hidden sm:block" />
         </footer>
+        </>
+        )}
+
+        {/* First launch: Listen to a sermon / Talk with someone */}
+        {appMode === null && <ModeChooser onChoose={handleChooseAppMode} />}
 
         {/* ≡ Menu: every setting that used to crowd the main screen. */}
         <MenuSheet isOpen={isMenuOpen} onClose={() => setIsMenuOpen(false)}>
+          <MenuSection title="Mode">
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800" role="radiogroup" aria-label="Mode">
+              {(
+                [
+                  ['sermon', '🎧 Listen to a sermon'],
+                  ['talk', '💬 Talk with someone'],
+                ] as const
+              ).map(([mode, label]) => (
+                <button
+                  key={mode}
+                  type="button"
+                  role="radio"
+                  aria-checked={(appMode ?? 'sermon') === mode}
+                  onClick={() => {
+                    handleChooseAppMode(mode);
+                    setIsMenuOpen(false);
+                  }}
+                  className={`py-2 rounded-lg text-xs font-semibold cursor-pointer ${
+                    (appMode ?? 'sermon') === mode ? 'bg-sky-500 text-slate-950' : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </MenuSection>
+
           <MenuSection title="Listening">
           <div className="flex items-center">
             <div className="inline-flex bg-slate-900/90 border border-slate-800 rounded-full p-0.5 shadow-inner">
@@ -4308,7 +4474,7 @@ export function App() {
         )}
 
         {/* First-run Quick Start: one-time orientation for a cold operator. Re-open via ⓘ by title. */}
-        {isQuickStartOpen && (
+        {isQuickStartOpen && appMode === 'sermon' && (
           <div
             className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4"
             onClick={dismissQuickStart}

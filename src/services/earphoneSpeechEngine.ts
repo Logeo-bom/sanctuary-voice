@@ -19,6 +19,23 @@ export class EarphoneSpeechEngine {
   private currentAudio: HTMLAudioElement | null = null;
   private audioCtx: AudioContext | null = null;
   private currentSourceNode: AudioBufferSourceNode | null = null;
+  // Notified when the voice starts / stops talking, e.g. so face-to-face mode can mute the mic while
+  // the phone speaks out loud (otherwise it hears and re-translates its own voice).
+  private playbackListener: ((playing: boolean) => void) | null = null;
+
+  public setPlaybackListener(listener: ((playing: boolean) => void) | null): void {
+    this.playbackListener = listener;
+  }
+
+  private setPlaying(playing: boolean): void {
+    if (this.isPlaying === playing) return;
+    this.isPlaying = playing;
+    try {
+      this.playbackListener?.(playing);
+    } catch {
+      // A listener error must never break playback.
+    }
+  }
 
   constructor(config: SpeechOutputConfig) {
     this.config = {
@@ -110,7 +127,7 @@ export class EarphoneSpeechEngine {
   public stopAll(): void {
     this.stopGeneration++;
     this.queue = [];
-    this.isPlaying = false;
+    this.setPlaying(false);
 
     if (this.currentAudio) {
       try {
@@ -146,7 +163,7 @@ export class EarphoneSpeechEngine {
 
   private async processQueue(): Promise<void> {
     if (this.isPlaying) return;
-    this.isPlaying = true;
+    this.setPlaying(true);
     const gen = this.stopGeneration;
 
     while (this.queue.length > 0 && this.stopGeneration === gen) {
@@ -197,7 +214,7 @@ export class EarphoneSpeechEngine {
     }
 
     if (this.stopGeneration === gen) {
-      this.isPlaying = false;
+      this.setPlaying(false);
     }
   }
 

@@ -27,6 +27,7 @@ vi.mock('../../services/churchAudioEngine', () => ({
     setForceOffline() {}
     async start() {}
     stop() { mocks.stop(); }
+    setCaptureMuted() {}
   },
   preloadWhisperModel: vi.fn(),
   getWhisperModelIdForLanguage: () => 'Xenova/whisper-tiny',

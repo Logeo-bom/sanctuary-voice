@@ -63,7 +63,7 @@ budget alert on the project meanwhile.
 ```bash
 npm run dev            # local dev server
 npm run build          # tsc -b && vite build (type-check + production build)
-npm test               # vitest run (46 files, 330 tests at last count)
+npm test               # vitest run (47 files, 337 tests at last count)
 npm run lint           # oxlint (warnings only; keep it error-free)
 npm run android:sync   # build web + copy into the Android project
 ```
@@ -145,9 +145,21 @@ reliable across serverless instances — strongly recommended before using the Q
   - **Sermon mode vs. face-to-face (2026-12-15, the app's original purpose: replace the stage
     interpreter and translate only the pastor).** With face-to-face OFF (default) the language bar
     says **Pastor speaks → I want it in** and the Speaker 1/2 buttons are hidden; they (and the
-    "Speaker language → Translate to" labels) only appear with ≡ → Face-to-face ON. Next step
-    (not built yet): a "Listen to a sermon / Talk with someone" first screen and a split-screen
-    Talk mode, a Test-voice/earphone check, and a church QR that pre-sets the pastor's language.
+    "Speaker language → Translate to" labels) only appear with ≡ → Face-to-face ON.
+  - **First launch asks "What do you want to do?"** (`src/components/ModeChooser.tsx`,
+    `src/utils/talkMode.ts`): **Listen to a sermon** or **Talk with someone**; remembered
+    (`sanctuary_voice_app_mode_v1`), switchable in ≡ → Mode. Quick Start only shows in sermon mode.
+  - **Talk mode = split screen** (`src/components/TalkModeView.tsx`): phone flat between two people;
+    bottom half = person 1, top half rotated 180° for person 2; each has their own language picker
+    and Talk/Stop button and sees the whole conversation in their own language (`lineForLanguage`).
+    Under the hood it's conversation mode: Talk for the other person swaps source/target
+    (`applyTalkTurn`, target first then source = one socket reconnect); when both languages are
+    Deepgram-detectable it's hands-free (auto-follow). Entering Talk saves the sermon pair and
+    restores it on the way back; Talk forces the voice on (Text mode would leave the other person
+    with nothing). **Self-echo guard:** in conversation mode the phone speaks out loud, so
+    `EarphoneSpeechEngine.setPlaybackListener` → `ChurchAudioEngine.setCaptureMuted(true)` silences
+    the recognizer (pre-amp → 0) while it talks, unmuting 450 ms after; Auto Boost changes don't
+    unmute. Sermon mode (earphones) is never muted. Needs a real two-phone/two-person test.
   - **Pastor only is the default voice filter** (`voiceViewMode = 'pastor'`, `src/utils/pastorLock.ts`):
     only the pastor's voice is captioned, spoken and broadcast; other diarized voices (MC,
     congregation, a human interpreter) are hidden (`isFilteredOut`). The pastor is assumed to be the

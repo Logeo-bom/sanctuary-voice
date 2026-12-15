@@ -439,6 +439,7 @@ export class ChurchAudioEngine {
     compressorRatio: number;
     limiterThresholdDb: number | null;
     limiterRatio: number | null;
+    preAmpGainLinear: number | null;
   } | null {
     if (
       !this.highPassNode ||
@@ -463,7 +464,31 @@ export class ChurchAudioEngine {
       compressorRatio: this.compressorNode.ratio.value,
       limiterThresholdDb: this.limiterNode?.threshold.value ?? null,
       limiterRatio: this.limiterNode?.ratio.value ?? null,
+      preAmpGainLinear: this.preAmpGainNode?.gain.value ?? null,
     };
+  }
+
+  /**
+   * Face-to-face / Talk mode: silence what the recognizer hears while the phone is speaking a
+   * translation out loud, so it doesn't transcribe (and re-translate) its own voice. Ramps the
+   * pre-amp to zero and back to the configured boost; the room meter goes quiet meanwhile.
+   */
+  private captureMuted = false;
+  public setCaptureMuted(muted: boolean): void {
+    if (this.captureMuted === muted) return;
+    this.captureMuted = muted;
+    const node = this.preAmpGainNode;
+    if (!node || !this.audioContext) return;
+    const target = muted ? 0 : this.dbToLinear(this.config.preAmpGainDb);
+    try {
+      node.gain.setTargetAtTime(target, this.audioContext.currentTime, 0.03);
+    } catch {
+      node.gain.value = target;
+    }
+  }
+
+  public isCaptureMuted(): boolean {
+    return this.captureMuted;
   }
 
   public updateConfig(newConfig: Partial<AudioProcessingConfig>): void {
@@ -490,7 +515,9 @@ export class ChurchAudioEngine {
       this.deEsserNode.gain.value = -2.5;
     }
 
-    if (this.preAmpGainNode && newConfig.preAmpGainDb !== undefined) {
+    // While capture is muted (phone speaking aloud in Talk mode) keep it silent; the new boost
+    // applies when it unmutes.
+    if (this.preAmpGainNode && newConfig.preAmpGainDb !== undefined && !this.captureMuted) {
       this.preAmpGainNode.gain.value = this.dbToLinear(newConfig.preAmpGainDb);
     }
 
@@ -557,6 +584,7 @@ export class ChurchAudioEngine {
     }
 
     this.limiterNode = null;
+    this.captureMuted = false;
 
     if (this.audioContext) {
       void this.audioContext.close();

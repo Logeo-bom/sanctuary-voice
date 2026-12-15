@@ -128,6 +128,15 @@ describe('ChurchAudioEngine DSP node configuration', () => {
     expect(dsp?.limiterThresholdDb).toBe(-3);
     expect(dsp?.limiterRatio).toBe(20);
 
+    // Talk mode: silence the recognizer while the phone speaks aloud, then restore the boost.
+    expect(dsp?.preAmpGainLinear).toBeCloseTo(Math.pow(10, 12 / 20));
+    engine.setCaptureMuted(true);
+    expect(engine.getDspNodeSnapshot()?.preAmpGainLinear).toBe(0);
+    engine.updateConfig({ preAmpGainDb: 18 }); // Auto Boost mid-mute must not unmute
+    expect(engine.getDspNodeSnapshot()?.preAmpGainLinear).toBe(0);
+    engine.setCaptureMuted(false);
+    expect(engine.getDspNodeSnapshot()?.preAmpGainLinear).toBeCloseTo(Math.pow(10, 18 / 20));
+
     engine.stop();
     expect(mockTrack.stop).toHaveBeenCalledTimes(1);
   });

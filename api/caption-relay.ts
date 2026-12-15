@@ -32,6 +32,9 @@ export interface RelayCue {
 }
 
 export const MAX_SEGMENTS_PER_SESSION = 40;
+// A permanent church QR reuses one session id every week. Only serve what was said recently, so a
+// visitor scanning it on Wednesday (or at the next service) never sees last Sunday's sermon.
+export const SERVICE_WINDOW_MS = 4 * 60 * 60 * 1000;
 const SESSION_TTL_SECONDS = 6 * 60 * 60; // generous for a single service/event
 const CODE_RE = /^[a-zA-Z]{2,3}([-_][a-zA-Z0-9]{2,8})?$/;
 
@@ -201,10 +204,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (req.method === 'GET') {
       const since = Number(req.query?.since || 0);
       const { segments, cue, active } = await store.read(sessionId);
+      const cutoff = Date.now() - SERVICE_WINDOW_MS;
+      const recent = segments.filter((s) => s.timestamp > cutoff);
+      const recentCue = cue && cue.at > cutoff ? cue : null;
       return res.status(200).json({
-        segments: since > 0 ? segments.filter((s) => s.timestamp > since) : segments,
-        cue,
-        active,
+        segments: since > 0 ? recent.filter((s) => s.timestamp > since) : recent,
+        cue: recentCue,
+        // A channel that exists but has been quiet for hours is "waiting for the service", not live.
+        active: active && (recent.length > 0 || recentCue !== null),
       });
     }
   } catch {

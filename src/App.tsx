@@ -22,6 +22,7 @@ import {
   BookOpen,
   ArrowLeft,
   ArrowRight,
+  Church,
   ArrowDown,
   Menu,
   Share2,
@@ -91,6 +92,16 @@ import {
   type CueKind,
 } from './services/captionRelayClient';
 import { OperatorCueBar } from './components/OperatorCueBar';
+import { ChurchQrModal } from './components/ChurchQrModal';
+import {
+  buildChurchQrUrl,
+  clearChurchChannel,
+  createChurchChannelId,
+  loadChurchChannel,
+  readChurchNameParam,
+  saveChurchChannel,
+  type ChurchChannel,
+} from './utils/churchChannel';
 import { CaptionShareQR } from './components/CaptionShareQR';
 import { ListenerCaptionView } from './components/ListenerCaptionView';
 import { BroadcastOverlayView } from './components/BroadcastOverlayView';
@@ -511,7 +522,13 @@ export function App() {
   // QR-code local caption distribution (Church-Cap-inspired): a short-lived session id that the main
   // device publishes segments under, so a congregant's phone can scan a QR code and view captions
   // in their own browser with zero install.
-  const [captionShareSessionId, setCaptionShareSessionId] = useState<string | null>(null);
+  // The church's permanent QR channel (≡ → Church QR). When set, this phone shares captions to it
+  // automatically, so the printed code works every Sunday with no extra taps.
+  const [churchChannel, setChurchChannel] = useState<ChurchChannel | null>(() => loadChurchChannel());
+  const [isChurchQrOpen, setIsChurchQrOpen] = useState<boolean>(false);
+  const [captionShareSessionId, setCaptionShareSessionId] = useState<string | null>(
+    () => loadChurchChannel()?.id ?? null
+  );
   // Operator cue (Worship / Prayer / Stand …) currently shown on every listener's phone.
   const [activeCue, setActiveCue] = useState<CueKind | null>(null);
   const [isShareQrOpen, setIsShareQrOpen] = useState<boolean>(false);
@@ -2697,7 +2714,13 @@ export function App() {
   };
 
   if (listenerSessionId) {
-    return <ListenerCaptionView sessionId={listenerSessionId} defaultLangCode={listenerLangCode} />;
+    return (
+      <ListenerCaptionView
+        sessionId={listenerSessionId}
+        defaultLangCode={listenerLangCode}
+        churchName={typeof window !== 'undefined' ? readChurchNameParam(window.location.search) : null}
+      />
+    );
   }
 
   if (obsSessionId) {
@@ -4028,6 +4051,26 @@ export function App() {
           </MenuSection>
 
           <MenuSection title="Share live captions">
+            <button
+              type="button"
+              onClick={() => {
+                setIsChurchQrOpen(true);
+                setIsMenuOpen(false);
+              }}
+              className="w-full text-left px-3 py-2.5 rounded-xl border border-sky-500/30 bg-sky-500/10 hover:bg-sky-500/15 flex items-start gap-2.5 cursor-pointer"
+            >
+              <Church className="w-4 h-4 text-sky-300 mt-0.5 shrink-0" />
+              <span>
+                <span className="block text-xs font-semibold text-slate-100">
+                  Church QR — same every week{churchChannel ? ' ✓' : ''}
+                </span>
+                <span className="block text-[10px] text-slate-400 mt-0.5">
+                  {churchChannel
+                    ? `${churchChannel.name || 'Your church'}: sharing starts automatically. Tap to print or share it.`
+                    : 'Print one code for the door or bulletin. Visitors scan it every Sunday and pick their language.'}
+                </span>
+              </span>
+            </button>
             <div className="rounded-xl border border-slate-800 bg-slate-950/60 overflow-hidden">
                   <button
                     type="button"
@@ -4206,8 +4249,38 @@ export function App() {
         {/* QR-Code Live Caption Share Modal */}
         {isShareQrOpen && captionShareSessionId && (
           <CaptionShareQR
-            shareUrl={buildListenerShareUrl(captionShareSessionId, targetLangCode)}
+            shareUrl={
+              churchChannel && captionShareSessionId === churchChannel.id
+                ? buildChurchQrUrl(churchChannel)
+                : buildListenerShareUrl(captionShareSessionId, targetLangCode)
+            }
             onClose={() => setIsShareQrOpen(false)}
+          />
+        )}
+
+        {isChurchQrOpen && (
+          <ChurchQrModal
+            channel={churchChannel}
+            onCreate={(name) => {
+              const channel = { id: createChurchChannelId(), name };
+              saveChurchChannel(channel);
+              setChurchChannel(channel);
+              setCaptionShareSessionId(channel.id);
+            }}
+            onRename={(name) => {
+              if (!churchChannel) return;
+              const channel = { ...churchChannel, name };
+              saveChurchChannel(channel);
+              setChurchChannel(channel);
+            }}
+            onReplace={() => {
+              clearChurchChannel();
+              const channel = { id: createChurchChannelId(), name: churchChannel?.name ?? '' };
+              saveChurchChannel(channel);
+              setChurchChannel(channel);
+              setCaptionShareSessionId(channel.id);
+            }}
+            onClose={() => setIsChurchQrOpen(false)}
           />
         )}
 

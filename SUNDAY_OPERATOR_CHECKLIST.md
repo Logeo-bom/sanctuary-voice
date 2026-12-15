@@ -16,6 +16,9 @@ almost everything are **restart the app** and letting it fall back to **Offline 
       Bisaya) and who is speaking, then tap **Download pack** (or **Use & download**). Wait until
       both files show **Downloaded**. This is the backup if the internet drops.
 - [ ] Charge the phone to 100%. Bring a charger or power bank for the service.
+- [ ] **Once only:** ≡ → **Church QR — same every week** → enter the church name → **Create church
+      QR** → download / print it for the door, bulletin or screen. From then on, sharing to visitors'
+      phones starts by itself every Sunday on this phone — nothing to tap.
 
 ## 15 minutes before the service
 

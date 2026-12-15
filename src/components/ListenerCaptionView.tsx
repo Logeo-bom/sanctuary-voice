@@ -24,6 +24,8 @@ interface ListenerCaptionViewProps {
   sessionId: string;
   /** The operator's language from the QR link; used only until the listener picks their own. */
   defaultLangCode?: string | null;
+  /** From a permanent church QR (?church=…), shown on the welcome screen. */
+  churchName?: string | null;
   /** Injectable for tests. */
   translator?: ListenerTranslator;
 }
@@ -39,7 +41,7 @@ const TEXT_SIZE_CLASS: Record<ListenerSettings['textSize'], string> = {
 // Text / Audio / Both once (remembered), taps Start (which also unlocks audio on iPhone), and then
 // sees what's happening in the service (operator cues), the live translation with "Back to live",
 // and hears it in their earphones.
-export function ListenerCaptionView({ sessionId, defaultLangCode, translator }: ListenerCaptionViewProps) {
+export function ListenerCaptionView({ sessionId, defaultLangCode, churchName, translator }: ListenerCaptionViewProps) {
   const [settings, setSettings] = useState<ListenerSettings>(() => loadListenerSettings(defaultLangCode));
   const [joined, setJoined] = useState(false);
   const [segments, setSegments] = useState<RelaySegment[]>([]);
@@ -224,14 +226,14 @@ export function ListenerCaptionView({ sessionId, defaultLangCode, translator }: 
   ) : null;
 
   const connectionNote = !isConnected ? (
-    <div className="flex items-center gap-1 text-xs text-rose-400">
+    <div className="flex items-center gap-1 text-xs text-rose-400 shrink-0" title="Check your phone's internet">
       <WifiOff size={14} />
-      <span>Reconnecting… check your internet</span>
+      <span>Reconnecting…</span>
     </div>
   ) : !isActive ? (
-    <div className="flex items-center gap-1 text-xs text-amber-400">
+    <div className="flex items-center gap-1 text-xs text-amber-400 shrink-0" title="The service hasn't started yet. This page will update by itself.">
       <WifiOff size={14} />
-      <span>Waiting for the service to start…</span>
+      <span>Not started yet</span>
     </div>
   ) : (
     <div className="flex items-center gap-1.5 text-xs text-emerald-400">
@@ -246,12 +248,12 @@ export function ListenerCaptionView({ sessionId, defaultLangCode, translator }: 
     return (
       <div className="min-h-screen bg-slate-950 text-white flex flex-col">
         <div className="px-4 py-3 border-b border-slate-900 flex items-center justify-between">
-          <div className="text-sm font-bold text-sky-400">Sanctuary Voice · Live translation</div>
+          <div className="text-sm font-bold text-sky-400 truncate min-w-0">{churchName || 'Sanctuary Voice · Live translation'}</div>
           {connectionNote}
         </div>
         <div className="flex-1 flex flex-col justify-center px-5 py-6 gap-5 max-w-md w-full mx-auto">
           <div>
-            <h1 className="text-2xl font-bold">Welcome 👋</h1>
+            <h1 className="text-2xl font-bold">{churchName ? `Welcome to ${churchName} 👋` : 'Welcome 👋'}</h1>
             <p className="text-sm text-slate-400 mt-1">
               Follow the service in your language. The church&apos;s phone listens — yours just receives.
             </p>
@@ -307,7 +309,7 @@ export function ListenerCaptionView({ sessionId, defaultLangCode, translator }: 
   return (
     <div className={`h-screen flex flex-col ${dim ? 'bg-black text-slate-300' : 'bg-slate-950 text-white'}`}>
       <div className={`px-4 py-2.5 border-b flex items-center justify-between gap-2 ${dim ? 'border-slate-900' : 'border-slate-800'}`}>
-        <div className="text-sm font-bold text-sky-400/90 truncate">Live translation</div>
+        <div className="text-sm font-bold text-sky-400/90 truncate">{churchName || 'Live translation'}</div>
         <div className="flex items-center gap-3">
           {connectionNote}
           <button

@@ -63,7 +63,7 @@ budget alert on the project meanwhile.
 ```bash
 npm run dev            # local dev server
 npm run build          # tsc -b && vite build (type-check + production build)
-npm test               # vitest run (45 files, 326 tests at last count)
+npm test               # vitest run (46 files, 330 tests at last count)
 npm run lint           # oxlint (warnings only; keep it error-free)
 npm run android:sync   # build web + copy into the Android project
 ```
@@ -175,9 +175,15 @@ reliable across serverless instances — strongly recommended before using the Q
     listeners can randomly see nothing. The relay now uses **Upstash Redis** automatically when
     `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` (or Vercel's `KV_REST_API_URL` +
     `KV_REST_API_TOKEN` from the Upstash Marketplace integration) are set in Vercel; otherwise it falls
-    back to memory. Set this up (free tier is enough) before relying on the QR page. Also: the share
-    session id is new on every app load, so a printed church QR needs a stable session id (planned
-    "church QR" item).
+    back to memory. Set this up (free tier is enough) before relying on the QR page.
+  - **Church QR — same every week** (≡ → Share live captions; `src/components/ChurchQrModal.tsx`,
+    `src/utils/churchChannel.ts`): creates a permanent `church_<14>` relay session id + church name,
+    remembered on the operator phone; with it set, sharing (and the cue bar) is ON automatically on
+    every app load. The printed link has `?listen=<id>&church=<name>` and NO language — each visitor
+    picks theirs (phone language is the first guess). Download QR PNG (browser) / share / copy;
+    rename (old prints keep working); "make a new code" invalidates old prints. The relay only serves
+    the last 4 h (`SERVICE_WINDOW_MS`), so a reused code never shows last week's sermon and reads
+    "Not started yet" between services. One phone at a time per church code.
   - ≡ menu (`src/components/MenuSheet.tsx`): Mic/TAB source, Distance Boost slider, Stage voices, Face-to-face, Speaker mixes
     English (Chirp languages), Reading/Review, text size, original text, Full-screen text, Look up a
     verse, Clear captions (now asks first), live sharing (Phones QR / Screen / TV / Take-Home Companion),

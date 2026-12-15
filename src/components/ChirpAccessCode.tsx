@@ -115,7 +115,10 @@ export const ChirpAccessCodePrompt: React.FC = () => {
           <X className="w-3.5 h-3.5" />
         </button>
       </div>
-      <CodeForm autoFocus onSaved={() => setState({ visible: false, invalid: false })} />
+      {/* Default "Remember on this device" to ON here: this pop-up appears on a trusted operator's own
+          phone (web or installed APK), and the whole point is to enter the code once and not be asked
+          again every session. The operator can still untick it on a shared/borrowed device. */}
+      <CodeForm autoFocus defaultRemember onSaved={() => setState({ visible: false, invalid: false })} />
     </div>
   );
 };

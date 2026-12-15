@@ -28,6 +28,19 @@ describe('Chirp endpoint access', () => {
     expect(await request('POST')).toBe(503);
   });
 
+  it('skips the operator-code gate when CHIRP_REQUIRE_OPERATOR_CODE=false (closed internal test)', async () => {
+    vi.stubEnv('CHIRP_REQUIRE_OPERATOR_CODE', 'false');
+    vi.stubEnv('CHIRP_OPERATOR_ACCESS_CODE', '');
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    // No Authorization header, yet it does NOT 401 or 503 (config): it passes the gate and reaches
+    // input validation, 400-ing on the empty body. Proves the code requirement is bypassed.
+    const status = await request('POST');
+    expect(status).not.toBe(401);
+    expect(status).not.toBe(503);
+    expect(status).toBe(400);
+  });
+
   it('rejects unauthorized and unsupported methods before contacting Google', async () => {
     vi.stubEnv('CHIRP_OPERATOR_ACCESS_CODE', code);
     const fetch = vi.fn();

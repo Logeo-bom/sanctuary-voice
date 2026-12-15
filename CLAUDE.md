@@ -45,8 +45,18 @@ venue's internet is weak or drops entirely.
 
 Chirp costs money, so those languages require an operator code. It is **never** built into the app
 or bundle (the web app is public). Operators enter it in an in-app card; they can tick "Remember on
-this device". Full rules in `CHIRP_SECURITY.md`. The code is set server-side as
-`CHIRP_OPERATOR_ACCESS_CODE`.
+this device" (which now defaults to ON in the pop-up, so entering it once stops the prompt on that
+device). Full rules in `CHIRP_SECURITY.md`. The code is set server-side as `CHIRP_OPERATOR_ACCESS_CODE`.
+
+The client does **not** pre-prompt: it sends the chunk (with the code only if it has one) and lets the
+server decide — it asks for a code only after a real `401`. So the gate can be turned off server-side
+with no client change.
+
+**Testing toggle — `CHIRP_REQUIRE_OPERATOR_CODE`:** set this to `false` in Vercel to turn the operator-code
+gate OFF for a closed internal test (default/unset = ON = gated). With it off, no code is needed and the
+app never prompts. **SECURITY:** while off, anyone who reaches `/api/chirp-transcribe` can use paid Chirp —
+re-enable it (`true` / unset) and rotate `CHIRP_OPERATOR_ACCESS_CODE` after the test, and keep a tight
+budget alert on the project meanwhile.
 
 ## Commands
 
@@ -81,6 +91,8 @@ team testing before any Play Store release. Remove that block before a Play Stor
 
 `DEEPGRAM_API_KEY`, `DEEPL_API_KEY`, `GEMINI_API_KEY`, `CHIRP_OPERATOR_ACCESS_CODE`,
 `GOOGLE_CHIRP_SERVICE_ACCOUNT_KEY`, `GOOGLE_CHIRP_PROJECT_ID`, `GOOGLE_CHIRP_LOCATION`.
+Optional: `CHIRP_REQUIRE_OPERATOR_CODE` (`false` turns the Chirp operator-code gate OFF for a closed
+test; default/unset = ON — see "Chirp operator access code").
 
 ## Current state / open items (keep this updated)
 

@@ -93,18 +93,40 @@ describe('Chirp operator access code', () => {
       targetLanguageCode: 'en',
     });
 
-  it('never opens a blocking prompt; asks the UI for the code and sends nothing', async () => {
+  it('lets the server gate decide: sends with no Authorization and prompts only on a 401', async () => {
     const promptMock = vi.fn();
-    const fetchMock = vi.fn();
+    // Gate ON server-side: the request goes out without a code, the server 401s, then we ask the UI.
+    const fetchMock = vi.fn().mockResolvedValue({ ok: false, status: 401, text: async () => 'no' });
     vi.stubGlobal('prompt', promptMock);
     vi.stubGlobal('fetch', fetchMock);
     const listener = vi.fn();
     window.addEventListener(CHIRP_ACCESS_CODE_REQUIRED_EVENT, listener);
 
-    await expect(call()).rejects.toBeInstanceOf(ChirpAccessCodeRequiredError);
-    expect(promptMock).not.toHaveBeenCalled();
-    expect(fetchMock).not.toHaveBeenCalled();
+    const err = await call().catch((e) => e);
+    expect(err).toBeInstanceOf(ChirpAccessCodeRequiredError);
+    expect(err.invalid).toBe(false); // first-time operator: "enter the code", not "rejected"
+    expect(promptMock).not.toHaveBeenCalled(); // never a blocking window.prompt()
+    expect(fetchMock).toHaveBeenCalledTimes(1); // it DID attempt the request...
+    const [, options] = fetchMock.mock.calls[0];
+    expect((options.headers as Record<string, string>).Authorization).toBeUndefined(); // ...with no code
     expect(listener).toHaveBeenCalledTimes(1);
+    window.removeEventListener(CHIRP_ACCESS_CODE_REQUIRED_EVENT, listener);
+  });
+
+  it('works with no code and never prompts when the server gate is off', async () => {
+    // CHIRP_REQUIRE_OPERATOR_CODE=false server-side: the request with no code just succeeds.
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ transcript: 'Buhaton ta kini', confidence: 0.9 }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ translatedText: "Let's do this" }) });
+    vi.stubGlobal('fetch', fetchMock);
+    const listener = vi.fn();
+    window.addEventListener(CHIRP_ACCESS_CODE_REQUIRED_EVENT, listener);
+
+    const result = await call();
+    expect(result.utterances).toHaveLength(1);
+    const [, options] = fetchMock.mock.calls[0];
+    expect((options.headers as Record<string, string>).Authorization).toBeUndefined();
+    expect(listener).not.toHaveBeenCalled();
     window.removeEventListener(CHIRP_ACCESS_CODE_REQUIRED_EVENT, listener);
   });
 

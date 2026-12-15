@@ -240,17 +240,25 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  const accessCode = process.env.CHIRP_OPERATOR_ACCESS_CODE || '';
-  if (Buffer.byteLength(accessCode, 'utf8') < 32) {
-    return res.status(503).json({ error: 'Chirp access is not configured.' });
-  }
-  const authorization = req.headers.authorization;
-  const supplied = typeof authorization === 'string' && authorization.startsWith('Bearer ')
-    ? authorization.slice(7) : '';
-  const expectedHash = crypto.createHash('sha256').update(accessCode).digest();
-  const suppliedHash = crypto.createHash('sha256').update(supplied).digest();
-  if (!crypto.timingSafeEqual(expectedHash, suppliedHash)) {
-    return res.status(401).json({ error: 'Invalid Chirp access code.' });
+  // Operator-code gate. ON by default (the web app is public, so the code is what stops a stranger
+  // running up the paid Chirp bill). Set CHIRP_REQUIRE_OPERATOR_CODE=false in Vercel to turn it OFF
+  // for a closed internal test — then no code is needed and the client never prompts. SECURITY: while
+  // it is off, anyone who reaches this endpoint can use paid Chirp; re-enable it (and rotate the code)
+  // after testing, and keep a tight budget alert on the project meanwhile.
+  const requireOperatorCode = process.env.CHIRP_REQUIRE_OPERATOR_CODE !== 'false';
+  if (requireOperatorCode) {
+    const accessCode = process.env.CHIRP_OPERATOR_ACCESS_CODE || '';
+    if (Buffer.byteLength(accessCode, 'utf8') < 32) {
+      return res.status(503).json({ error: 'Chirp access is not configured.' });
+    }
+    const authorization = req.headers.authorization;
+    const supplied = typeof authorization === 'string' && authorization.startsWith('Bearer ')
+      ? authorization.slice(7) : '';
+    const expectedHash = crypto.createHash('sha256').update(accessCode).digest();
+    const suppliedHash = crypto.createHash('sha256').update(supplied).digest();
+    if (!crypto.timingSafeEqual(expectedHash, suppliedHash)) {
+      return res.status(401).json({ error: 'Invalid Chirp access code.' });
+    }
   }
 
   try {

@@ -138,15 +138,21 @@ export async function transcribeAndTranslateWithChirp(params: {
   mixEnglish?: boolean;
 }): Promise<ChirpTranslationResult> {
   const startTime = performance.now();
-  // Never block with window.prompt(): it freezes the whole page (and live captions) until answered.
-  if (!chirpAccessCode) requestChirpAccessCode(false);
+  // Don't pre-empt with a prompt: let the SERVER decide whether a code is needed. When the operator-code
+  // gate is off (CHIRP_REQUIRE_OPERATOR_CODE=false in Vercel, for a closed test) the request just works
+  // with no code and no prompt; when it's on, the server returns 401 and we prompt then. Send the code
+  // only if we have one. (Never window.prompt(): it would freeze the page and the live captions.)
+  const code = chirpAccessCode;
   const base64Audio = await blobToBase64(params.audioBlob);
   const chirpLanguageCode = getChirpLanguageCode(params.sourceLanguageCode);
   const languageCodes = buildChirpLanguageCodes(chirpLanguageCode, { mixEnglish: params.mixEnglish });
 
   const sttRes = await fetch(apiUrl('/api/chirp-transcribe'), {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${chirpAccessCode}` },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(code ? { Authorization: `Bearer ${code}` } : {}),
+    },
     body: JSON.stringify({
       audioBase64: base64Audio,
       languageCode: chirpLanguageCode,
@@ -157,8 +163,10 @@ export async function transcribeAndTranslateWithChirp(params: {
 
   if (!sttRes.ok) {
     if (sttRes.status === 401) {
+      // The gate is on and our code is missing or wrong: ask for it. "invalid" only when we actually
+      // sent a code that was rejected, so a first-time operator sees "enter the code", not "rejected".
       clearChirpAccessCode();
-      requestChirpAccessCode(true);
+      requestChirpAccessCode(!!code);
     }
     const errText = await sttRes.text();
     throw new Error(`Chirp 2 transcription failed (${sttRes.status}): ${errText.slice(0, 200)}`);

@@ -22,6 +22,7 @@ import {
   BookOpen,
   ArrowLeft,
   ArrowRight,
+  ArrowDown,
   Menu,
   Share2,
   ChevronDown,
@@ -86,7 +87,10 @@ import {
   buildBroadcastOverlayUrl,
   buildTvCaptionUrl,
   publishCaptionSegment,
+  publishCaptionCue,
+  type CueKind,
 } from './services/captionRelayClient';
+import { OperatorCueBar } from './components/OperatorCueBar';
 import { CaptionShareQR } from './components/CaptionShareQR';
 import { ListenerCaptionView } from './components/ListenerCaptionView';
 import { BroadcastOverlayView } from './components/BroadcastOverlayView';
@@ -121,6 +125,7 @@ import { SaveShareSheet } from './components/SaveShareSheet';
 import { MenuSection, MenuSheet } from './components/MenuSheet';
 import { buildBibleGatewayUrl } from './utils/bibleGatewayLink';
 import { describeDetectedSource } from './utils/detectedLanguage';
+import { isNearBottom } from './utils/listenerSettings';
 import {
   DEFAULT_PASTOR_SPEAKER_ID,
   PASTOR_ONLY_MODE,
@@ -507,6 +512,8 @@ export function App() {
   // device publishes segments under, so a congregant's phone can scan a QR code and view captions
   // in their own browser with zero install.
   const [captionShareSessionId, setCaptionShareSessionId] = useState<string | null>(null);
+  // Operator cue (Worship / Prayer / Stand …) currently shown on every listener's phone.
+  const [activeCue, setActiveCue] = useState<CueKind | null>(null);
   const [isShareQrOpen, setIsShareQrOpen] = useState<boolean>(false);
   // "Show on Church TV": a QR/link modal for opening the full-screen TV caption display on a smart
   // TV, Chromecast, or projector laptop (see TvCaptionView + buildTvCaptionUrl).
@@ -534,6 +541,11 @@ export function App() {
   const offlineEdgeEngineRef = useRef<OfflineEdgeTranslator | null>(null);
   const deepgramWsRef = useRef<DeepgramLiveWebSocket | null>(null);
   const feedEndRef = useRef<HTMLDivElement | null>(null);
+  // "Back to live": the reader can scroll up without the live feed yanking them back down.
+  const readerRef = useRef<HTMLElement | null>(null);
+  const [readerAtLive, setReaderAtLive] = useState(true);
+  const [readerUnseen, setReaderUnseen] = useState(0);
+  const readerAtLiveRef = useRef(true);
 
   const speakersRef = useRef<StageSpeaker[]>(speakers);
   const speaker1LangRef = useRef<string>(speaker1SourceLang);
@@ -938,7 +950,11 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    feedEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (readerAtLiveRef.current) {
+      feedEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    } else if (segments.length > 0) {
+      setReaderUnseen((n) => n + 1);
+    }
     // Record when the most recent caption arrived, for the "too quiet to caption" coaching below.
     if (segments.length > 0) lastCaptionAtRef.current = Date.now();
   }, [segments.length]);
@@ -1595,6 +1611,8 @@ export function App() {
           originalText: newSegment.originalText,
           translatedText: newSegment.translatedText,
           sourceLanguageName: newSegment.sourceLanguageName,
+          sourceLanguageCode: newSegment.sourceLanguageCode,
+          targetLanguageCode: newSegment.targetLanguageCode,
           ...(newSegment.isUncertain ? { isUncertain: true } : {}),
         });
       }
@@ -2679,8 +2697,7 @@ export function App() {
   };
 
   if (listenerSessionId) {
-    const langMeta = SUPPORTED_LANGUAGES.find((l) => l.code === listenerLangCode);
-    return <ListenerCaptionView sessionId={listenerSessionId} targetLangName={langMeta?.name} />;
+    return <ListenerCaptionView sessionId={listenerSessionId} defaultLangCode={listenerLangCode} />;
   }
 
   if (obsSessionId) {
@@ -2690,7 +2707,7 @@ export function App() {
 
   if (tvSessionId) {
     const langMeta = SUPPORTED_LANGUAGES.find((l) => l.code === listenerLangCode);
-    return <TvCaptionView sessionId={tvSessionId} targetLangName={langMeta?.name} />;
+    return <TvCaptionView sessionId={tvSessionId} targetLangName={langMeta?.name} targetLangCode={listenerLangCode} />;
   }
 
   return (
@@ -3244,6 +3261,19 @@ export function App() {
           </div>
         )}
 
+        {/* Operator cues: only while captions are being shared with listeners' phones / TV. */}
+        {captionShareSessionId && !isFocusMode && (
+          <div className="px-3 pt-2 shrink-0">
+            <OperatorCueBar
+              active={activeCue}
+              onSelect={(cue) => {
+                setActiveCue(cue);
+                void publishCaptionCue(captionShareSessionId, cue);
+              }}
+            />
+          </div>
+        )}
+
         {/* Smart Floating Scripture Banner */}
         {activeScripture && (
           <div className="mx-4 mt-2 bg-gradient-to-r from-amber-950/80 via-slate-900 to-amber-950/70 border border-amber-500/40 rounded-2xl p-3 shadow-xl animate-in fade-in slide-in-from-top-2 duration-200">
@@ -3422,7 +3452,18 @@ export function App() {
         )}
 
         {/* MAIN TRANSLATION READER AREA */}
-        <main className="flex-1 overflow-y-auto px-4 py-3 space-y-3">
+        <main
+          ref={readerRef}
+          onScroll={() => {
+            const el = readerRef.current;
+            if (!el) return;
+            const near = isNearBottom(el);
+            readerAtLiveRef.current = near;
+            setReaderAtLive(near);
+            if (near) setReaderUnseen(0);
+          }}
+          className="flex-1 overflow-y-auto px-4 py-3 space-y-3 relative"
+        >
           {/* Offline Warning Banner if connection drops */}
           {!isOnline && (
             <div className="mx-4 mt-2 px-3 py-1.5 bg-amber-500/10 border border-amber-500/30 rounded-lg flex items-center justify-between text-xs text-amber-300">
@@ -3573,6 +3614,23 @@ export function App() {
                 visibleSegments.map((seg) => renderSegmentCard(seg))
               )}
               <div ref={feedEndRef} />
+              {!readerAtLive && (
+                <div className="sticky bottom-3 flex justify-center pointer-events-none">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      readerAtLiveRef.current = true;
+                      setReaderAtLive(true);
+                      setReaderUnseen(0);
+                      feedEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+                    }}
+                    className="pointer-events-auto px-4 py-2 rounded-full bg-sky-500 text-slate-950 text-sm font-bold shadow-lg flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <ArrowDown className="w-4 h-4" />
+                    Back to live{readerUnseen > 0 ? ` · ${readerUnseen} new` : ''}
+                  </button>
+                </div>
+              )}
             </>
           )}
         </main>

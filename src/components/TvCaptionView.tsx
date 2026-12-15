@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { CaptionListenerPoller, type RelaySegment } from '../services/captionRelayClient';
+import { CaptionListenerPoller, type RelayCue, type RelaySegment } from '../services/captionRelayClient';
+import { CUE_META, ListenerTranslator, isCueVisible } from '../services/listenerTranslation';
+import { useCueLabel } from '../utils/useCueLabel';
 
 interface TvCaptionViewProps {
   sessionId: string;
   targetLangName?: string;
+  /** Language of the captions (from the link), so operator cues show in that language too. */
+  targetLangCode?: string | null;
 }
 
 // "Cast to the church TV" display (opened with ?tv=<sessionId>). Unlike BroadcastOverlayView
@@ -16,9 +20,19 @@ interface TvCaptionViewProps {
 // background (TVs display pixels, they don't key transparency), a clear "waiting" state so a blank
 // screen never looks broken, and an honest connection indicator reusing the relay poller's own
 // network-health signal (the TV's wifi, not the operator's).
-export function TvCaptionView({ sessionId, targetLangName }: TvCaptionViewProps) {
+export function TvCaptionView({ sessionId, targetLangName, targetLangCode }: TvCaptionViewProps) {
   const [latestSegment, setLatestSegment] = useState<RelaySegment | null>(null);
   const [isConnected, setIsConnected] = useState(true);
+  const [cue, setCue] = useState<RelayCue | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const [translator] = useState(() => new ListenerTranslator());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 5000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const cueLabel = useCueLabel(cue, targetLangCode, translator);
   const pollerRef = useRef<CaptionListenerPoller | null>(null);
 
   useEffect(() => {
@@ -30,7 +44,8 @@ export function TvCaptionView({ sessionId, targetLangName }: TvCaptionViewProps)
         }
       },
       undefined,
-      setIsConnected
+      setIsConnected,
+      setCue
     );
     pollerRef.current = poller;
     poller.start();
@@ -72,6 +87,16 @@ export function TvCaptionView({ sessionId, targetLangName }: TvCaptionViewProps)
           </span>
         </div>
       </div>
+
+      {/* Operator cue (Worship / Prayer / Please stand …), readable from the back row */}
+      {cue && isCueVisible(cue, now) && (
+        <div className="mx-8 mt-6 px-6 py-4 rounded-3xl bg-sky-500/15 border border-sky-500/40 flex items-center justify-center gap-4">
+          <span className="text-4xl md:text-6xl" aria-hidden="true">
+            {CUE_META[cue.kind].emoji}
+          </span>
+          <span className="text-3xl md:text-5xl font-bold">{cueLabel}</span>
+        </div>
+      )}
 
       {/* Main caption area */}
       <div className="flex-1 flex flex-col items-center justify-center px-10 py-8 text-center">

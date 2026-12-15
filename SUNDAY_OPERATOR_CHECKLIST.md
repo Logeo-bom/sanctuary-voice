@@ -50,8 +50,12 @@ almost everything are **restart the app** and letting it fall back to **Offline 
 ## Starting captions
 
 - [ ] Tap the **microphone** to start. Watch for the green voice indicator and a dB reading.
-- [ ] For the audience's phones: open **≡ → Share to Phones** and let people scan it. They read
-      captions in their own browser, no install, no code needed.
+- [ ] For the audience's phones: open **≡ → Share to Phones** and let people scan it. Each person
+      picks their own language and Text / Audio / Both, tests their earphones, and taps Start — no
+      install, no code needed.
+- [ ] While sharing is on, use the chips above the captions to tell everyone what's happening:
+      🎵 Worship · 🙏 Prayer · 📖 Sermon · 📢 News · 🤲 Offering · 🧍 Stand · 🪑 Sit. Tap again to clear.
+      Stand / Sit disappear by themselves after a minute.
 - [ ] For the projector / livestream: use **≡ → Send to Screen/Stream** as an OBS/ProPresenter
       browser source.
 - [ ] If the code card appears above the controls, type the code once. Captions keep running while

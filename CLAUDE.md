@@ -63,7 +63,7 @@ budget alert on the project meanwhile.
 ```bash
 npm run dev            # local dev server
 npm run build          # tsc -b && vite build (type-check + production build)
-npm test               # vitest run (43 files, 309 tests at last count)
+npm test               # vitest run (45 files, 326 tests at last count)
 npm run lint           # oxlint (warnings only; keep it error-free)
 npm run android:sync   # build web + copy into the Android project
 ```
@@ -92,7 +92,9 @@ team testing before any Play Store release. Remove that block before a Play Stor
 `DEEPGRAM_API_KEY`, `DEEPL_API_KEY`, `GEMINI_API_KEY`, `CHIRP_OPERATOR_ACCESS_CODE`,
 `GOOGLE_CHIRP_SERVICE_ACCOUNT_KEY`, `GOOGLE_CHIRP_PROJECT_ID`, `GOOGLE_CHIRP_LOCATION`.
 Optional: `CHIRP_REQUIRE_OPERATOR_CODE` (`false` turns the Chirp operator-code gate OFF for a closed
-test; default/unset = ON — see "Chirp operator access code").
+test; default/unset = ON — see "Chirp operator access code"). `UPSTASH_REDIS_REST_URL` +
+`UPSTASH_REDIS_REST_TOKEN` (or `KV_REST_API_URL` + `KV_REST_API_TOKEN`) make the QR caption relay
+reliable across serverless instances — strongly recommended before using the QR page for real.
 
 ## Current state / open items (keep this updated)
 
@@ -155,6 +157,27 @@ test; default/unset = ON — see "Chirp operator access code").
     live path separates voices — Chirp (Cebuano + dialects) and offline Whisper put everything on one
     voice, so a human interpreter talking into the same audio gets mixed in. Best fix is the sound
     source: a sound-desk feed of the pastor's mic (now step 1 of `SUNDAY_OPERATOR_CHECKLIST.md`).
+  - **Churchgoer QR page = the main listener experience (2026-12-15).** `?listen=<id>`
+    (`src/components/ListenerCaptionView.tsx`): a join screen (I want it in · Text/Audio/Both · Test
+    voice · Start — the tap also unlocks audio on iPhone), choices remembered per phone
+    (`src/utils/listenerSettings.ts`, dim/discreet ON by default, text size, voice volume for one-earbud
+    listening). Each listener reads AND hears the sermon in THEIR language: the relay now carries
+    `sourceLanguageCode`/`targetLanguageCode`, and `src/services/listenerTranslation.ts` translates the
+    pastor's original words per line via `/api/translate` when the listener's language differs from
+    the operator's (cost = one translation per line per such listener; server-side per-language cache
+    is the next step if it grows). Earphone voice uses `EarphoneSpeechEngine` on the listener's phone.
+    "Back to live · N new" on both the QR page and the main app reader.
+  - **Operator cues** (`src/components/OperatorCueBar.tsx`): while sharing is on, a chip row
+    (Worship / Prayer / Sermon / News / Offering / Stand / Sit) sets a cue that every QR listener and
+    the TV display (`TvCaptionView`) show, translated into their language. Stand/Sit fade after 60 s.
+  - **Caption relay storage (`api/caption-relay.ts`) — ACTION NEEDED for real use:** in-memory on a
+    serverless function only works when the operator and listeners hit the same warm instance, so
+    listeners can randomly see nothing. The relay now uses **Upstash Redis** automatically when
+    `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` (or Vercel's `KV_REST_API_URL` +
+    `KV_REST_API_TOKEN` from the Upstash Marketplace integration) are set in Vercel; otherwise it falls
+    back to memory. Set this up (free tier is enough) before relying on the QR page. Also: the share
+    session id is new on every app load, so a printed church QR needs a stable session id (planned
+    "church QR" item).
   - ≡ menu (`src/components/MenuSheet.tsx`): Mic/TAB source, Distance Boost slider, Stage voices, Face-to-face, Speaker mixes
     English (Chirp languages), Reading/Review, text size, original text, Full-screen text, Look up a
     verse, Clear captions (now asks first), live sharing (Phones QR / Screen / TV / Take-Home Companion),

@@ -15,7 +15,18 @@ export interface RelaySegmentPayload {
   originalText: string;
   translatedText: string;
   sourceLanguageName: string;
+  /** Lets each listener translate into their OWN language (from originalText). */
+  sourceLanguageCode?: string;
+  /** The language `translatedText` is already in (the operator's target). */
+  targetLanguageCode?: string;
   isUncertain?: boolean;
+}
+
+/** What's happening in the service right now, set by the operator and shown on every listener's phone. */
+export type CueKind = 'worship' | 'prayer' | 'sermon' | 'announcements' | 'offering' | 'stand' | 'sit';
+export interface RelayCue {
+  kind: CueKind;
+  at: number;
 }
 
 export interface RelaySegment extends RelaySegmentPayload {
@@ -79,6 +90,19 @@ export async function publishCaptionSegment(
   }
 }
 
+/** Sets (or clears, with null) the cue every listener sees. Best-effort, like segments. */
+export async function publishCaptionCue(sessionId: string, cue: CueKind | null): Promise<void> {
+  try {
+    await fetch(apiUrl(RELAY_ENDPOINT), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId, cue: cue ? { kind: cue } : null }),
+    });
+  } catch {
+    // A missed cue must never interrupt the service.
+  }
+}
+
 // After this many consecutive failed polls (~4.5s at POLL_INTERVAL_MS), the listener is told the
 // connection is lost. A threshold above 1 keeps a single transient hiccup from flashing a warning.
 const CONNECTION_FAILURE_THRESHOLD = 3;
@@ -88,6 +112,7 @@ export class CaptionListenerPoller {
   private onSegments: (segments: RelaySegment[]) => void;
   private onActiveChange?: (active: boolean) => void;
   private onConnectionChange?: (connected: boolean) => void;
+  private onCue?: (cue: RelayCue | null) => void;
   private sinceTimestamp = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
   private consecutiveFailures = 0;
@@ -99,12 +124,15 @@ export class CaptionListenerPoller {
     onActiveChange?: (active: boolean) => void,
     // Called with `false` once the listener's own network can't reach the relay for several polls,
     // and `true` when it recovers — distinct from onActiveChange, which reflects the broadcast itself.
-    onConnectionChange?: (connected: boolean) => void
+    onConnectionChange?: (connected: boolean) => void,
+    // The operator's current cue (Worship / Prayer / Stand …), or null when none is set.
+    onCue?: (cue: RelayCue | null) => void
   ) {
     this.sessionId = sessionId;
     this.onSegments = onSegments;
     this.onActiveChange = onActiveChange;
     this.onConnectionChange = onConnectionChange;
+    this.onCue = onCue;
   }
 
   start(): void {
@@ -148,6 +176,7 @@ export class CaptionListenerPoller {
       const data = await res.json();
       this.registerSuccess();
       this.onActiveChange?.(Boolean(data.active));
+      this.onCue?.(data.cue && typeof data.cue.kind === 'string' ? (data.cue as RelayCue) : null);
       const segments: RelaySegment[] = data.segments || [];
       if (segments.length > 0) {
         this.sinceTimestamp = segments[segments.length - 1].timestamp;

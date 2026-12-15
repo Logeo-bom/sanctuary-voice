@@ -1,43 +1,154 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 
-// Church-Cap-inspired QR-code local caption distribution: the main listening device (operator's
-// laptop/tablet) POSTs the latest live segments here under a short-lived session id, and any
-// congregant's phone that scans the QR code simply GETs the same session id to view captions,
-// with zero install and zero app download. This is a lightweight in-memory relay (not a database),
-// so it only guarantees delivery within a single warm serverless instance/session lifetime — fine
-// for a single live service, but segments are lost on cold start. For a fully offline/local-only
-// deployment (no internet at all), this endpoint can be swapped for a tiny LAN HTTP server running
-// on the operator's own machine using the same request/response contract below.
+// Church-Cap-inspired QR-code caption distribution: the main listening device (the operator's phone
+// at the sound desk) POSTs live segments here under a short-lived session id, and every congregant's
+// phone that scanned the QR code GETs the same session id — zero install. The operator can also POST
+// a "cue" (Worship / Prayer / Sermon / Stand …) that every listener sees.
+//
+// STORAGE — why it matters: on Vercel, the operator's POSTs and a listener's GETs can land on
+// DIFFERENT serverless instances, and an idle instance is recycled. In-memory storage therefore only
+// works when everyone happens to hit the same warm instance. When Upstash Redis credentials are set
+// (UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN, or Vercel's KV_REST_API_URL + KV_REST_API_TOKEN
+// from the Upstash Marketplace integration), sessions live in Redis and every instance sees the same
+// captions. Without them it falls back to the original in-memory map, so nothing breaks.
 
-interface RelaySegment {
+export interface RelaySegment {
   id: string;
   speakerLabel: string;
   originalText: string;
   translatedText: string;
   sourceLanguageName: string;
+  sourceLanguageCode?: string;
+  targetLanguageCode?: string;
   isUncertain?: boolean;
   timestamp: number;
 }
 
-interface RelaySession {
+export const CUE_KINDS = ['worship', 'prayer', 'sermon', 'announcements', 'offering', 'stand', 'sit'] as const;
+export type CueKind = (typeof CUE_KINDS)[number];
+export interface RelayCue {
+  kind: CueKind;
+  at: number;
+}
+
+export const MAX_SEGMENTS_PER_SESSION = 40;
+const SESSION_TTL_SECONDS = 6 * 60 * 60; // generous for a single service/event
+const CODE_RE = /^[a-zA-Z]{2,3}([-_][a-zA-Z0-9]{2,8})?$/;
+
+export interface RelayStore {
+  append(sessionId: string, segment: RelaySegment): Promise<number>;
+  setCue(sessionId: string, cue: RelayCue | null): Promise<void>;
+  read(sessionId: string): Promise<{ segments: RelaySegment[]; cue: RelayCue | null; active: boolean }>;
+}
+
+// --- In-memory store (fallback) -------------------------------------------------------------
+interface MemorySession {
   segments: RelaySegment[];
+  cue: RelayCue | null;
   updatedAt: number;
 }
+const memorySessions = new Map<string, MemorySession>();
 
-const MAX_SEGMENTS_PER_SESSION = 40;
-const SESSION_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours, generous for a single service/event
+export const memoryStore: RelayStore = {
+  async append(sessionId, segment) {
+    prune();
+    const s = memorySessions.get(sessionId) || { segments: [], cue: null, updatedAt: 0 };
+    s.segments.push(segment);
+    if (s.segments.length > MAX_SEGMENTS_PER_SESSION) s.segments = s.segments.slice(-MAX_SEGMENTS_PER_SESSION);
+    s.updatedAt = Date.now();
+    memorySessions.set(sessionId, s);
+    return s.segments.length;
+  },
+  async setCue(sessionId, cue) {
+    prune();
+    const s = memorySessions.get(sessionId) || { segments: [], cue: null, updatedAt: 0 };
+    s.cue = cue;
+    s.updatedAt = Date.now();
+    memorySessions.set(sessionId, s);
+  },
+  async read(sessionId) {
+    prune();
+    const s = memorySessions.get(sessionId);
+    return s ? { segments: s.segments, cue: s.cue, active: true } : { segments: [], cue: null, active: false };
+  },
+};
 
-// Module-level map survives across invocations on the same warm lambda instance.
-const sessions = new Map<string, RelaySession>();
-
-function pruneExpiredSessions(): void {
+function prune(): void {
   const now = Date.now();
-  for (const [id, session] of sessions.entries()) {
-    if (now - session.updatedAt > SESSION_TTL_MS) {
-      sessions.delete(id);
-    }
+  for (const [id, s] of memorySessions.entries()) {
+    if (now - s.updatedAt > SESSION_TTL_SECONDS * 1000) memorySessions.delete(id);
   }
 }
+
+// --- Upstash Redis store (shared across instances) -------------------------------------------
+export function upstashStore(baseUrl: string, token: string, fetchImpl: typeof fetch = fetch): RelayStore {
+  const pipeline = async (commands: (string | number)[][]): Promise<{ result?: unknown; error?: string }[]> => {
+    const res = await fetchImpl(`${baseUrl.replace(/\/$/, '')}/pipeline`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(commands),
+    });
+    if (!res.ok) throw new Error(`Upstash ${res.status}`);
+    return (await res.json()) as { result?: unknown; error?: string }[];
+  };
+  const segKey = (id: string) => `relay:${id}:segments`;
+  const cueKey = (id: string) => `relay:${id}:cue`;
+
+  return {
+    async append(sessionId, segment) {
+      const out = await pipeline([
+        ['RPUSH', segKey(sessionId), JSON.stringify(segment)],
+        ['LTRIM', segKey(sessionId), -MAX_SEGMENTS_PER_SESSION, -1],
+        ['EXPIRE', segKey(sessionId), SESSION_TTL_SECONDS],
+        ['EXPIRE', cueKey(sessionId), SESSION_TTL_SECONDS],
+      ]);
+      return Math.min(Number(out[0]?.result) || 0, MAX_SEGMENTS_PER_SESSION);
+    },
+    async setCue(sessionId, cue) {
+      await pipeline(
+        cue
+          ? [
+              ['SET', cueKey(sessionId), JSON.stringify(cue), 'EX', SESSION_TTL_SECONDS],
+              // An operator who only sets a cue (before anyone speaks) still makes the session "active".
+              ['EXPIRE', segKey(sessionId), SESSION_TTL_SECONDS],
+            ]
+          : [['SET', cueKey(sessionId), 'null', 'EX', SESSION_TTL_SECONDS]]
+      );
+    },
+    async read(sessionId) {
+      const out = await pipeline([
+        ['LRANGE', segKey(sessionId), 0, -1],
+        ['GET', cueKey(sessionId)],
+      ]);
+      const rawSegments = Array.isArray(out[0]?.result) ? (out[0].result as string[]) : [];
+      const rawCue = typeof out[1]?.result === 'string' ? (out[1].result as string) : null;
+      const segments: RelaySegment[] = [];
+      for (const raw of rawSegments) {
+        try {
+          segments.push(JSON.parse(raw) as RelaySegment);
+        } catch {
+          // Skip a corrupt entry rather than failing the whole poll.
+        }
+      }
+      let cue: RelayCue | null = null;
+      try {
+        cue = rawCue ? (JSON.parse(rawCue) as RelayCue | null) : null;
+      } catch {
+        cue = null;
+      }
+      return { segments, cue, active: segments.length > 0 || rawCue !== null };
+    },
+  };
+}
+
+export function resolveStore(env: Record<string, string | undefined> = process.env): RelayStore {
+  const url = env.UPSTASH_REDIS_REST_URL || env.KV_REST_API_URL;
+  const token = env.UPSTASH_REDIS_REST_TOKEN || env.KV_REST_API_TOKEN;
+  return url && token ? upstashStore(url, token) : memoryStore;
+}
+
+const cleanCode = (code: unknown): string | undefined =>
+  typeof code === 'string' && CODE_RE.test(code) ? code : undefined;
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -48,46 +159,56 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(200).end();
   }
 
-  pruneExpiredSessions();
-
   const sessionId = (req.body?.sessionId || req.query?.sessionId || '') as string;
-  if (!sessionId || typeof sessionId !== 'string' || sessionId.length > 64) {
+  if (!sessionId || typeof sessionId !== 'string' || sessionId.length > 64 || !/^[\w-]+$/.test(sessionId)) {
     return res.status(400).json({ error: 'Missing or invalid sessionId' });
   }
 
-  if (req.method === 'POST') {
-    const segment = req.body?.segment as Partial<RelaySegment> | undefined;
-    if (!segment || typeof segment.translatedText !== 'string') {
-      return res.status(400).json({ error: 'Missing segment payload' });
+  const store = resolveStore();
+
+  try {
+    if (req.method === 'POST') {
+      // Operator cue (or clearing it with cue: null).
+      if (req.body && 'cue' in req.body) {
+        const raw = req.body.cue as { kind?: string } | null;
+        if (raw !== null && !(raw && CUE_KINDS.includes(raw.kind as CueKind))) {
+          return res.status(400).json({ error: 'Invalid cue' });
+        }
+        await store.setCue(sessionId, raw ? { kind: raw.kind as CueKind, at: Date.now() } : null);
+        return res.status(200).json({ ok: true });
+      }
+
+      const segment = req.body?.segment as Partial<RelaySegment> | undefined;
+      if (!segment || typeof segment.translatedText !== 'string') {
+        return res.status(400).json({ error: 'Missing segment payload' });
+      }
+      const sourceLanguageCode = cleanCode(segment.sourceLanguageCode);
+      const targetLanguageCode = cleanCode(segment.targetLanguageCode);
+      const count = await store.append(sessionId, {
+        id: (typeof segment.id === 'string' && segment.id.slice(0, 80)) || `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        speakerLabel: String(segment.speakerLabel || 'Speaker').slice(0, 80),
+        originalText: String(segment.originalText || '').slice(0, 4000),
+        translatedText: segment.translatedText.slice(0, 4000),
+        sourceLanguageName: String(segment.sourceLanguageName || '').slice(0, 60),
+        ...(sourceLanguageCode ? { sourceLanguageCode } : {}),
+        ...(targetLanguageCode ? { targetLanguageCode } : {}),
+        ...(segment.isUncertain === true ? { isUncertain: true } : {}),
+        timestamp: Date.now(),
+      });
+      return res.status(200).json({ ok: true, count });
     }
 
-    const existing = sessions.get(sessionId) || { segments: [], updatedAt: 0 };
-    existing.segments.push({
-      id: segment.id || `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-      speakerLabel: segment.speakerLabel || 'Speaker',
-      originalText: segment.originalText || '',
-      translatedText: segment.translatedText,
-      sourceLanguageName: segment.sourceLanguageName || '',
-      ...(segment.isUncertain === true ? { isUncertain: true } : {}),
-      timestamp: Date.now(),
-    });
-    if (existing.segments.length > MAX_SEGMENTS_PER_SESSION) {
-      existing.segments = existing.segments.slice(-MAX_SEGMENTS_PER_SESSION);
+    if (req.method === 'GET') {
+      const since = Number(req.query?.since || 0);
+      const { segments, cue, active } = await store.read(sessionId);
+      return res.status(200).json({
+        segments: since > 0 ? segments.filter((s) => s.timestamp > since) : segments,
+        cue,
+        active,
+      });
     }
-    existing.updatedAt = Date.now();
-    sessions.set(sessionId, existing);
-
-    return res.status(200).json({ ok: true, count: existing.segments.length });
-  }
-
-  if (req.method === 'GET') {
-    const since = Number(req.query?.since || 0);
-    const session = sessions.get(sessionId);
-    if (!session) {
-      return res.status(200).json({ segments: [], active: false });
-    }
-    const segments = since > 0 ? session.segments.filter((s) => s.timestamp > since) : session.segments;
-    return res.status(200).json({ segments, active: true });
+  } catch {
+    return res.status(502).json({ error: 'Caption relay storage unavailable' });
   }
 
   return res.status(405).json({ error: 'Method not allowed' });

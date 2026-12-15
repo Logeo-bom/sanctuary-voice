@@ -94,6 +94,29 @@ describe('DeepgramLiveWebSocket Service', () => {
     expect(emitted.speakerId).toBe('speaker_1');
   });
 
+  it.each([
+    ['the server names the language', { detectedLang: 'es', languageDetected: true }, 'es', true],
+    ['the server only guessed', { detectedLang: 'en', languageDetected: false }, 'en', false],
+    ['an older server sends no flag', { detectedLang: 'es' }, 'es', true],
+  ])('Auto-Detect reports whether the language was really detected when %s', async (_label, body, code, detected) => {
+    globalThis.fetch = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('deepgram-token')) {
+        return Promise.resolve({ ok: true, json: async () => ({ key: 'mock-token' }) });
+      }
+      if (url.includes('/api/translate')) {
+        return Promise.resolve({ ok: true, json: async () => ({ translatedText: 'Hello', provider: 'deepl', ...body }) });
+      }
+      return Promise.resolve({ ok: true, json: async () => ({}) });
+    });
+    const onSegment = vi.fn();
+    const client = new DeepgramLiveWebSocket('test-key', 'auto', 'en', onSegment, vi.fn());
+    await client.connect();
+    MockWebSocket.instances[0].simulateMessage(createMockDeepgramMessage('Hola a todos.', 0, true, true));
+    await vi.waitFor(() => expect(onSegment).toHaveBeenCalled());
+    expect(onSegment.mock.calls[0][0].sourceLanguageCode).toBe(code);
+    expect(onSegment.mock.calls[0][0].sourceLanguageDetected).toBe(detected);
+  });
+
   it('streams 16kHz PCM audio buffers through open websocket', async () => {
     globalThis.fetch = vi.fn().mockResolvedValue({
       ok: true,

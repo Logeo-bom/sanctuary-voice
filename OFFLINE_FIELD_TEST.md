@@ -5,7 +5,7 @@ would use in the field, once in English and once in Cebuano/Bisaya.
 
 ## Before you start (with internet)
 
-1. Open the app and go to **Settings → Offline Ready**.
+1. Open the app and go to **≡ → Advanced settings → Offline Ready**.
 2. Under **Mission pack**, pick the destination (e.g. "Philippines – Cebuano / Bisaya") and who is
    speaking, then tap **Download pack** (or **Use & download**). Wait until both files show
    **Downloaded**. The translation file is large, so use Wi-Fi.
@@ -32,9 +32,9 @@ would use in the field, once in English and once in Cebuano/Bisaya.
 | Roughly how long after speaking did each caption appear? | |
 | Were the original-language captions mostly right? | |
 | Were the translations understandable? | |
-| Did spoken translation (Audio ON) work? | |
+| Did spoken translation (Audio or Both) work? | |
 | Did the phone get hot, or the battery drop quickly? (note start and end %) | |
-| Did the app freeze or crash? (check Settings → Diagnostics & Crash Log) | |
+| Did the app freeze or crash? (check ≡ → Advanced settings → Diagnostics & Crash Log) | |
 | Did the app reopen while still in airplane mode? | |
 | Did it return to Cloud Mode when internet came back? | |
 

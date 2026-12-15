@@ -17,12 +17,13 @@ import {
   LayoutGrid,
   Radio,
   Maximize2,
-  Minimize2,
   Activity,
   Zap,
   BookOpen,
   ArrowLeft,
-  ArrowLeftRight,
+  ArrowRight,
+  Menu,
+  Share2,
   ChevronDown,
   Users,
   Languages,
@@ -110,12 +111,27 @@ import {
   flipTurn,
   canUseConversationMode,
   canAutoFollowConversation,
-  describeTurn,
 } from './utils/conversationMode';
 import { CaptionText } from './components/CaptionText';
 import { ScriptureMarker } from './components/ScriptureMarker';
 import { ScriptureText } from './components/ScriptureText';
-import { ScriptureVerseBlock } from './components/ScriptureVerseBlock';
+import { OpenInBrowserLink, ScriptureVerseBlock } from './components/ScriptureVerseBlock';
+import { OutputModeSelector } from './components/OutputModeSelector';
+import { SaveShareSheet } from './components/SaveShareSheet';
+import { MenuSection, MenuSheet } from './components/MenuSheet';
+import { buildBibleGatewayUrl } from './utils/bibleGatewayLink';
+import { describeDetectedSource } from './utils/detectedLanguage';
+import {
+  BOOST_MAX_DB,
+  BOOST_MIN_DB,
+  PRESET_GAIN_DB,
+  boostPresetLabel,
+  decideAutoBoost,
+  nextBoostPreset,
+  type BoostPreset,
+} from './utils/autoBoost';
+import { deriveOutputMode, loadCaptionsHidden, outputModeSettings, saveCaptionsHidden, type OutputMode } from './utils/outputMode';
+import { buildSermonTranscript, transcriptFileName, transcriptSegments } from './utils/sermonTranscript';
 import { ServiceCompanionModal } from './components/ServiceCompanionModal';
 
 const AUTO_DETECT_OPTION: LanguagePickerExtraOption[] = [
@@ -135,10 +151,31 @@ const STORAGE_KEY_QUICKSTART_SEEN = 'sanctuary_voice_quickstart_seen_v1';
 const STORAGE_KEY_CONVERSATION_MODE = 'sanctuary_voice_conversation_mode_v1';
 // Chirp code-switching: speaker mixes the local Chirp language (e.g. Cebuano) with English.
 const STORAGE_KEY_CHIRP_MIX_ENGLISH = 'sanctuary_voice_chirp_mix_english_v1';
+const STORAGE_KEY_BOOST = 'sanctuary_voice_boost_v1';
+
+// Distance Boost choice + gain, remembered per device. Defaults to Auto (the app sets the gain itself).
+function loadStoredBoost(): { preset: BoostPreset; gainDb: number } {
+  const fallback = { preset: 'auto' as BoostPreset, gainDb: 12 };
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_BOOST);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw) as { preset?: string; gainDb?: number };
+    const presets: BoostPreset[] = ['auto', 'normal', 'pew', 'back-row', 'custom'];
+    const preset = presets.includes(parsed.preset as BoostPreset) ? (parsed.preset as BoostPreset) : 'auto';
+    const gainDb =
+      typeof parsed.gainDb === 'number' && Number.isFinite(parsed.gainDb)
+        ? Math.max(BOOST_MIN_DB, Math.min(BOOST_MAX_DB, Math.round(parsed.gainDb)))
+        : 12;
+    return { preset, gainDb };
+  } catch {
+    return fallback;
+  }
+}
 
 // Caption display modes. "continuous" (shown as "Reading") is the flowing live transcript;
 // "cards" (shown as "Review") shows each caption separately with its original text and 📖 markers.
 type DisplayStyle = 'continuous' | 'cards';
+type ScriptureReferenceLike = { book: string; chapter: number; verseStart: number; verseEnd?: number };
 function normalizeDisplayStyle(value: string | null | undefined): DisplayStyle {
   return value === 'cards' ? 'cards' : 'continuous';
 }
@@ -321,12 +358,13 @@ export function App() {
     }
   };
 
-  // Simple 1-tap Back-Row Boost: 'normal' (+2dB) | 'pew' (+12dB) | 'back-row' (+22dB)
-  const [boostPreset, setBoostPreset] = useState<'normal' | 'pew' | 'back-row'>('pew');
+  // Distance Boost: 'auto' (app adjusts the gain from the live level) | 'normal' (+2dB) | 'pew' (+12dB)
+  // | 'back-row' (+22dB) | 'custom' (fine slider in ≡). See src/utils/autoBoost.ts.
+  const [boostPreset, setBoostPreset] = useState<BoostPreset>(() => loadStoredBoost().preset);
 
   const [audioConfig, setAudioConfig] = useState<AudioProcessingConfig>({
     bypassOsProcessing: true,
-    preAmpGainDb: 12,
+    preAmpGainDb: loadStoredBoost().gainDb,
     synthPadFilterEnabled: true,
     dynamicCompressorEnabled: true,
     highPassHz: 90,
@@ -409,6 +447,17 @@ export function App() {
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
   const [isVoiceSelectorOpen, setIsVoiceSelectorOpen] = useState<boolean>(false);
   const [activeScripture, setActiveScripture] = useState<ScriptureData | null>(null);
+  // The reference behind `activeScripture`, kept so the banner can link to BibleGateway.
+  const [activeScriptureLinkRef, setActiveScriptureLinkRef] = useState<ScriptureReferenceLike | null>(null);
+  // New main screen (Bard's 2026-12-15 layout): settings live behind the ≡ menu.
+  const [isMenuOpen, setIsMenuOpen] = useState<boolean>(false);
+  const [isSaveShareOpen, setIsSaveShareOpen] = useState<boolean>(false);
+  // Text / Audio / Both: "audio" hides captions while the earphone voice keeps playing.
+  const [captionsHidden, setCaptionsHidden] = useState<boolean>(() => loadCaptionsHidden());
+  // Face-to-face: which of the two people is talking now (1 = the original Speaker 1 side).
+  const [conversationTurn, setConversationTurn] = useState<1 | 2>(1);
+  // After the operator stops listening with captions on screen, offer Save / Share once.
+  const [showEndOfServicePrompt, setShowEndOfServicePrompt] = useState<boolean>(false);
   const [isScriptureExpanded, setIsScriptureExpanded] = useState<boolean>(false);
   const [isScriptureFinderOpen, setIsScriptureFinderOpen] = useState<boolean>(false);
   const [scriptureSearchQuery, setScriptureSearchQuery] = useState<string>('');
@@ -451,11 +500,6 @@ export function App() {
   // "Show on Church TV": a QR/link modal for opening the full-screen TV caption display on a smart
   // TV, Chromecast, or projector laptop (see TvCaptionView + buildTvCaptionUrl).
   const [isTvShareOpen, setIsTvShareOpen] = useState<boolean>(false);
-  // Consolidated "Share" menu: previously "Share QR" and "Broadcast Overlay" were two separate,
-  // similarly-styled buttons sitting side by side with jargon-y labels, which was confusing for
-  // non-technical operators (no cue for which one to use, or that one targets individual phones
-  // while the other targets a projector/stream). Grouped under one plain-language entry point.
-  const [isShareMenuOpen, setIsShareMenuOpen] = useState<boolean>(false);
   const [isCompanionOpen, setIsCompanionOpen] = useState<boolean>(false);
   const captionShareSessionIdRef = useRef<string | null>(captionShareSessionId);
 
@@ -584,6 +628,14 @@ export function App() {
     captionShareSessionIdRef.current = captionShareSessionId;
   }, [captionShareSessionId]);
 
+  // Refs so the hardware back button / Escape can close the ≡ menu and the Save/Share sheet.
+  const isMenuOpenRef = useRef(isMenuOpen);
+  const isSaveShareOpenRef = useRef(isSaveShareOpen);
+  useEffect(() => {
+    isMenuOpenRef.current = isMenuOpen;
+    isSaveShareOpenRef.current = isSaveShareOpen;
+  }, [isMenuOpen, isSaveShareOpen]);
+
   // Sync browser history state when opening modals so browser/swipe back button works
   useEffect(() => {
     if (isSettingsOpen) {
@@ -598,10 +650,14 @@ export function App() {
     const setupCapacitorBackButton = async () => {
       try {
         const handler = await CapApp.addListener('backButton', ({ canGoBack }) => {
-          if (isVoiceSelectorOpenRef.current) {
+          if (isSaveShareOpenRef.current) {
+            setIsSaveShareOpen(false);
+          } else if (isVoiceSelectorOpenRef.current) {
             setIsVoiceSelectorOpen(false);
           } else if (isSettingsOpenRef.current) {
             setIsSettingsOpen(false);
+          } else if (isMenuOpenRef.current) {
+            setIsMenuOpen(false);
           } else if (isScriptureExpandedRef.current) {
             setIsScriptureExpanded(false);
           } else if (activeScriptureRef.current) {
@@ -652,10 +708,14 @@ export function App() {
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (isVoiceSelectorOpenRef.current) {
+        if (isSaveShareOpenRef.current) {
+          setIsSaveShareOpen(false);
+        } else if (isVoiceSelectorOpenRef.current) {
           setIsVoiceSelectorOpen(false);
         } else if (isSettingsOpenRef.current) {
           setIsSettingsOpen(false);
+        } else if (isMenuOpenRef.current) {
+          setIsMenuOpen(false);
         } else if (isScriptureExpandedRef.current) {
           setIsScriptureExpanded(false);
         } else if (activeScriptureRef.current) {
@@ -913,6 +973,49 @@ export function App() {
     return () => window.clearInterval(intervalId);
   }, [isListening, boostPreset, audioConfig.preAmpGainDb]);
 
+  // Auto Boost: while listening, collect the level of voiced audio and every 2s nudge the gain toward
+  // a healthy speech level (up for faint speech, down for loud or overloading audio). Uses refs so
+  // a gain change doesn't restart the loop. Pure decision logic: decideAutoBoost.
+  const voicedRmsRef = useRef<number[]>([]);
+  const boostPresetRef = useRef<BoostPreset>(boostPreset);
+  const boostGainRef = useRef<number>(audioConfig.preAmpGainDb);
+  const applyBoostRef = useRef<((gainDb: number, preset: BoostPreset) => void) | null>(null);
+  useEffect(() => {
+    boostPresetRef.current = boostPreset;
+    boostGainRef.current = audioConfig.preAmpGainDb;
+    applyBoostRef.current = applyBoost;
+  });
+  useEffect(() => {
+    if (isListening && meter.isVoiceDetected && boostPresetRef.current === 'auto') {
+      const buf = voicedRmsRef.current;
+      buf.push(meter.rmsDb);
+      if (buf.length > 400) buf.splice(0, buf.length - 400);
+    }
+  }, [meter, isListening]);
+  useEffect(() => {
+    voicedRmsRef.current = [];
+    if (!isListening) return;
+    const tick = () => {
+      if (boostPresetRef.current !== 'auto') {
+        voicedRmsRef.current = [];
+        return;
+      }
+      const now = Date.now();
+      const next = decideAutoBoost({
+        currentDb: boostGainRef.current,
+        voicedRmsDb: voicedRmsRef.current,
+        clippingSustained: clipStartRef.current > 0 && now - clipStartRef.current > 1500,
+      });
+      voicedRmsRef.current = [];
+      if (next !== null) {
+        clipStartRef.current = 0;
+        applyBoostRef.current?.(next, 'auto');
+      }
+    };
+    const intervalId = window.setInterval(tick, 2000);
+    return () => window.clearInterval(intervalId);
+  }, [isListening]);
+
   // Keep the screen awake while listening so a sanctuary tablet/phone doesn't dim and lock mid-
   // sermon (which suspends audio capture). The OS releases the lock whenever the page is hidden, so
   // re-acquire on visibilitychange. Degrades silently where the Wake Lock API is unavailable.
@@ -1061,6 +1164,77 @@ export function App() {
     handleChangeSpeaker1Language(flipped.source);
   };
 
+  // --- New main screen: Speaker 1 / 2, Text / Audio / Both, Save / Share ---------------
+  const outputMode: OutputMode = deriveOutputMode(speechConfig.enabled, captionsHidden);
+
+  const handleChangeOutputMode = (mode: OutputMode) => {
+    const { audioEnabled, captionsHidden: hide } = outputModeSettings(mode);
+    setCaptionsHidden(hide);
+    saveCaptionsHidden(hide);
+    if (audioEnabled !== speechConfig.enabled) {
+      setSpeechConfig((prev) => {
+        const updated = { ...prev, enabled: audioEnabled };
+        try {
+          localStorage.setItem(STORAGE_KEY_SPEECH_CONFIG, JSON.stringify(updated));
+        } catch {
+          // Storage unavailable; the choice just won't persist.
+        }
+        return updated;
+      });
+      speechEngineRef.current?.updateConfig({ enabled: audioEnabled });
+      if (!audioEnabled) speechEngineRef.current?.stopAll();
+    }
+  };
+
+  // Tapping "2" means the other person is talking now: turn on face-to-face mode and flip the
+  // languages. Tapping the side that's already active does nothing.
+  const handleSelectSpeakerTurn = (turn: 1 | 2) => {
+    if (!conversationMode) {
+      if (turn === 1) return;
+      handleToggleConversationMode();
+    } else if (turn === conversationTurn) {
+      return;
+    }
+    if (!canFlipConversation) {
+      setErrorNotice('To switch speakers, pick a specific language for both sides (not Auto-Detect).');
+      return;
+    }
+    handleFlipConversation();
+    setConversationTurn(turn);
+  };
+
+  // While the source is Auto-Detect, show which language it actually heard most recently.
+  const detectedSource = useMemo(
+    () => describeDetectedSource(segments, speaker1SourceLang, SUPPORTED_LANGUAGES),
+    [segments, speaker1SourceLang]
+  );
+  const detectedSourceLanguageName = detectedSource?.status === 'known' ? detectedSource.name : null;
+
+  useEffect(() => {
+    if (!conversationMode) setConversationTurn(1);
+  }, [conversationMode]);
+
+  // End of the sermon: the moment listening stops with captions on screen, offer Save / Share.
+  const wasListeningRef = useRef(false);
+  useEffect(() => {
+    if (wasListeningRef.current && !isListening && segments.length > 0) setShowEndOfServicePrompt(true);
+    if (isListening) setShowEndOfServicePrompt(false);
+    wasListeningRef.current = isListening;
+  }, [isListening, segments.length]);
+
+  const transcriptLineCount = useMemo(() => transcriptSegments(segments).length, [segments]);
+
+  const buildTranscriptText = (includeOriginal: boolean) =>
+    buildSermonTranscript(segments, {
+      includeOriginal,
+      sourceLanguageName:
+        speaker1SourceLang === 'auto'
+          ? detectedSourceLanguageName || 'Auto-detected'
+          : SUPPORTED_LANGUAGES.find((l) => l.code === speaker1SourceLang)?.name || speaker1SourceLang,
+      targetLanguageName: SUPPORTED_LANGUAGES.find((l) => l.code === targetLangCode)?.name || targetLangCode,
+      targetLanguageCode: targetLangCode,
+    });
+
   const handleAddGlossaryTerm = (term: string) => {
     const trimmed = term.trim();
     if (!trimmed) return;
@@ -1164,20 +1338,26 @@ export function App() {
     localStorage.setItem(STORAGE_KEY_AI_PROVIDER, provider);
   };
 
-  const cycleDistanceBoost = () => {
-    const next =
-      boostPreset === 'normal'
-        ? 'pew'
-        : boostPreset === 'pew'
-        ? 'back-row'
-        : 'normal';
-    setBoostPreset(next);
-    const gainDb = next === 'normal' ? 2 : next === 'pew' ? 12 : 22;
+  // Sets the boost gain (live, even mid-service) and remembers the choice on this device.
+  const applyBoost = (gainDb: number, preset: BoostPreset) => {
+    const clamped = Math.max(BOOST_MIN_DB, Math.min(BOOST_MAX_DB, Math.round(gainDb)));
+    setBoostPreset(preset);
     setAudioConfig((prev) => {
-      const updated = { ...prev, preAmpGainDb: gainDb };
-      audioEngineRef.current?.updateConfig({ preAmpGainDb: gainDb });
-      return updated;
+      if (prev.preAmpGainDb === clamped) return prev;
+      audioEngineRef.current?.updateConfig({ preAmpGainDb: clamped });
+      return { ...prev, preAmpGainDb: clamped };
     });
+    try {
+      localStorage.setItem(STORAGE_KEY_BOOST, JSON.stringify({ preset, gainDb: clamped }));
+    } catch {
+      // Storage unavailable; the choice just won't persist.
+    }
+  };
+
+  const cycleDistanceBoost = () => {
+    const next = nextBoostPreset(boostPreset);
+    // Auto starts from the current gain and adjusts from there.
+    applyBoost(next === 'auto' || next === 'custom' ? audioConfig.preAmpGainDb : PRESET_GAIN_DB[next], next);
   };
 
   // Loads a verse in the listener's language, cache-backed and de-duped across concurrent callers
@@ -1221,6 +1401,7 @@ export function App() {
       const data = await loadScriptureVerse(ref, targetLangRef.current);
       if (data) {
         setActiveScripture(data);
+        setActiveScriptureLinkRef(ref);
         setIsScriptureExpanded(false);
       } else {
         // Don't fail silently: tell the operator the lookup didn't work so they can retry.
@@ -1244,6 +1425,8 @@ export function App() {
       backgroundNoiseNote?: string;
       latencyMs: number;
       isUncertain?: boolean;
+      /** Auto-Detect: false when the language was only a fallback guess. */
+      sourceLanguageDetected?: boolean;
       /** Per-utterance translation target (Auto-Follow conversation mode). Defaults to the global target. */
       targetLanguageCode?: string;
     }) => {
@@ -1350,6 +1533,7 @@ export function App() {
         backgroundNoiseNote: params.backgroundNoiseNote,
         latencyMs: params.latencyMs,
         ...(params.isUncertain ? { isUncertain: true } : {}),
+        ...(params.sourceLanguageDetected === false ? { sourceLanguageUnsure: true } : {}),
         ...(detectedScripture && !isRepeatScripture
           ? {
               scriptureRef: {
@@ -1899,6 +2083,7 @@ export function App() {
                 provider: seg.provider,
                 latencyMs: seg.latencyMs,
                 targetLanguageCode: seg.targetLanguageCode,
+                sourceLanguageDetected: seg.sourceLanguageDetected,
               });
             },
             (err) => {
@@ -2295,7 +2480,12 @@ export function App() {
                       {seg.scriptureRef && (
                         <ScriptureMarker scriptureRef={seg.scriptureRef} onOpen={(ref) => void openScriptureRef(ref)} />
                       )}
-                      {seg.scriptureVerse && <ScriptureVerseBlock verse={seg.scriptureVerse} />}
+                      {seg.scriptureVerse && (
+            <ScriptureVerseBlock
+              verse={seg.scriptureVerse}
+              browserUrl={seg.scriptureRef ? buildBibleGatewayUrl(seg.scriptureRef, seg.targetLanguageCode) : undefined}
+            />
+          )}
                       {(showOriginalText || isChirpOnlyLanguage(seg.sourceLanguageCode)) && seg.originalText && (
                         <span
                           className={`block not-italic text-slate-400/90 italic ${originalTextSizeClass} font-normal mt-0.5 group-hover:text-slate-300`}
@@ -2414,7 +2604,12 @@ export function App() {
           {seg.scriptureRef && (
             <ScriptureMarker scriptureRef={seg.scriptureRef} onOpen={(ref) => void openScriptureRef(ref)} />
           )}
-          {seg.scriptureVerse && <ScriptureVerseBlock verse={seg.scriptureVerse} />}
+          {seg.scriptureVerse && (
+            <ScriptureVerseBlock
+              verse={seg.scriptureVerse}
+              browserUrl={seg.scriptureRef ? buildBibleGatewayUrl(seg.scriptureRef, seg.targetLanguageCode) : undefined}
+            />
+          )}
         </p>
       </div>
     );
@@ -2450,235 +2645,155 @@ export function App() {
           </div>
         </div>
 
-        {/* Clean App Header inside Phone */}
-        <header className="px-4 py-2.5 flex items-center justify-between border-b border-slate-900 shrink-0">
-          <div className="flex items-center gap-2">
+        {/* App header: name, automatic Cloud/Offline badge, and the ≡ menu that holds every setting
+            (Bard's 2026-12-15 layout: the screen belongs to the translation, settings live behind ≡). */}
+        <header className="px-4 py-2 flex items-center justify-between gap-2 border-b border-slate-900 shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
             {isFocusMode && (
               <button
                 type="button"
                 onClick={() => setIsFocusMode(false)}
                 className="p-1 -ml-1 rounded-lg bg-slate-900 border border-slate-800 text-sky-400 hover:text-white flex items-center gap-1 text-[11px] font-semibold transition cursor-pointer"
-                title="Back to Home Screen"
+                title="Show the language bar again"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>Back</span>
               </button>
             )}
-            <span className="w-2.5 h-2.5 rounded-full bg-sky-400" />
-            <span className="font-bold text-sm text-white tracking-tight">
-              SanctuaryVoice
-            </span>
-            <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-sky-950/80 border border-sky-800/60 text-sky-300 font-medium">
-              Sanctuary Net
-            </span>
-            <button
-              type="button"
-              onClick={() => setIsQuickStartOpen(true)}
-              className="w-4 h-4 rounded-full bg-slate-800 border border-slate-700 text-slate-400 hover:text-white text-[10px] font-bold flex items-center justify-center transition cursor-pointer"
-              title="Quick Start guide"
-              aria-label="Open Quick Start guide"
-            >
-              ?
-            </button>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setIsFocusMode((prev) => !prev)}
-              className={`p-1.5 rounded-full transition cursor-pointer ${
-                isFocusMode
-                  ? 'bg-sky-500 text-slate-950 shadow-sm'
-                  : 'bg-slate-900 text-slate-400 hover:text-white'
+            <span className="w-2.5 h-2.5 rounded-full bg-sky-400 shrink-0" />
+            <span className="font-bold text-sm text-white tracking-tight truncate">SanctuaryVoice</span>
+            <span
+              title="Detected automatically: switches to the on-device engine whenever the cloud connection is down, and back when it recovers."
+              className={`text-[10px] px-2 py-0.5 rounded-full border font-semibold flex items-center gap-1 shrink-0 ${
+                connectionMode === 'offline'
+                  ? 'bg-amber-400/15 border-amber-400/40 text-amber-300'
+                  : connectionMode === 'checking'
+                  ? 'bg-slate-900 border-slate-800 text-slate-400'
+                  : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
               }`}
-              title={isFocusMode ? 'Show controls' : 'Pew Focus Mode (Full Screen Subtitles)'}
             >
-              {isFocusMode ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
-            </button>
-
-            {segments.length > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  speechEngineRef.current?.stopAll();
-                  setSegments([]);
-                }}
-                className="p-1.5 rounded-full bg-slate-900 text-slate-400 hover:text-white cursor-pointer"
-                title="Clear captions"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setIsSettingsOpen(true)}
-              className="p-1.5 rounded-full bg-slate-900 text-slate-300 hover:text-white cursor-pointer"
-              title="Settings & Pre-Paid Minutes"
-            >
-              <Settings className="w-4 h-4" />
-            </button>
+              {connectionMode === 'offline' ? <WifiOff className="w-3 h-3" /> : <Wifi className="w-3 h-3" />}
+              {connectionMode === 'offline' ? 'Offline Mode' : connectionMode === 'checking' ? 'Checking…' : 'Cloud Mode'}
+            </span>
           </div>
+          <button
+            type="button"
+            onClick={() => setIsMenuOpen(true)}
+            className="p-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-200 hover:text-white cursor-pointer shrink-0"
+            title="Menu: settings, sharing, text size, Bible lookup"
+            aria-label="Open menu"
+          >
+            <Menu className="w-5 h-5" />
+          </button>
         </header>
 
-        {/* Source (Speaker 1) & Target ("Translate to") Language Selectors */}
+        {/* Language bar: who is talking (1 / 2) · what they speak (auto-detected, changeable) → what I
+            want it in. Then the big Text / Audio / Both choice. */}
         {!isFocusMode && (
-          <div className="px-4 py-2.5 bg-slate-900/60 border-b border-slate-900 grid grid-cols-2 gap-2 shrink-0 animate-in fade-in duration-200">
-            <div>
-              <label className="block text-[10px] text-slate-400 font-medium mb-1">
-                Speaker 1 Language:
-              </label>
-              <LanguagePicker
-                label="Speaker 1 Language"
-                value={speaker1SourceLang}
-                languages={SUPPORTED_LANGUAGES}
-                onChange={handleChangeSpeaker1Language}
-                extraOptions={AUTO_DETECT_OPTION}
-                triggerClassName="border-slate-800 focus:border-sky-500"
-              />
-              {speaker1SourceLang === 'auto' && (
-                <p className="text-[9px] text-amber-400/90 mt-1 leading-tight">
-                  Tip: Pick Korean, Tagalog, or Chinese directly for best accuracy.
-                </p>
-              )}
+          <div className="px-3 pt-2.5 pb-2 bg-slate-900/60 border-b border-slate-900 space-y-2 shrink-0 animate-in fade-in duration-200">
+            <div className="flex items-start gap-2">
+              <div className="flex flex-col gap-1 shrink-0" role="radiogroup" aria-label="Who is talking">
+                {([1, 2] as const).map((turn) => {
+                  const active = isAutoFollowActive || (conversationMode ? conversationTurn === turn : turn === 1);
+                  return (
+                    <button
+                      key={turn}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => handleSelectSpeakerTurn(turn)}
+                      title={
+                        isAutoFollowActive
+                          ? 'Hands-free: both people are followed automatically'
+                          : turn === 1
+                          ? 'Speaker 1 is talking'
+                          : 'Speaker 2 is talking (face-to-face: swaps the two languages)'
+                      }
+                      className={`w-8 h-[30px] rounded-lg border text-xs font-bold transition cursor-pointer ${
+                        active
+                          ? 'bg-indigo-500 border-indigo-400 text-slate-950'
+                          : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {turn}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex-1 min-w-0">
+                <label className="block text-[10px] text-slate-400 font-medium mb-1">Speaker language</label>
+                <LanguagePicker
+                  label="Speaker language"
+                  value={speaker1SourceLang}
+                  languages={SUPPORTED_LANGUAGES}
+                  onChange={handleChangeSpeaker1Language}
+                  extraOptions={AUTO_DETECT_OPTION}
+                  triggerClassName="border-slate-800 focus:border-sky-500"
+                />
+                {detectedSource && (
+                  <div aria-live="polite" className="mt-1">
+                    {detectedSource.status === 'known' && detectedSource.code ? (
+                      // Tap to lock: switch from Auto-Detect to the heard language (more accurate).
+                      <button
+                        type="button"
+                        onClick={() => handleChangeSpeaker1Language(detectedSource.code!)}
+                        title={`Use ${detectedSource.name} for the rest of the service (more accurate than Auto-Detect)`}
+                        className="max-w-full text-left text-[10px] leading-tight text-emerald-300 hover:text-white cursor-pointer"
+                      >
+                        <span className="block truncate">Hearing: {detectedSource.name}</span>
+                        <span className="block truncate underline underline-offset-2">Tap to lock it in</span>
+                      </button>
+                    ) : (
+                      <p
+                        className={`text-[10px] leading-tight truncate ${
+                          detectedSource.status === 'unsure' ? 'text-amber-300' : 'text-emerald-300/90'
+                        }`}
+                      >
+                        {detectedSource.status === 'known'
+                          ? `Hearing: ${detectedSource.name}`
+                          : detectedSource.status === 'unsure'
+                          ? 'Not sure — pick it from the list'
+                          : 'Detecting the language…'}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <ArrowRight className="w-4 h-4 text-slate-500 mt-7 shrink-0" />
+
+              <div className="flex-1 min-w-0">
+                <label className="block text-[10px] text-sky-400 font-semibold mb-1">Translate to</label>
+                <LanguagePicker
+                  label="Translate to"
+                  value={targetLangCode}
+                  languages={SUPPORTED_LANGUAGES}
+                  onChange={handleChangeTargetLanguage}
+                  align="right"
+                  triggerClassName="border-sky-500/40 focus:border-sky-400"
+                />
+              </div>
             </div>
 
-            <div>
-              <label className="block text-[10px] text-sky-400 font-semibold mb-1">
-                Translate To (My Earphones):
-              </label>
-              <LanguagePicker
-                label="Translate To"
-                value={targetLangCode}
-                languages={SUPPORTED_LANGUAGES}
-                onChange={handleChangeTargetLanguage}
-                align="right"
-                triggerClassName="border-sky-500/40 focus:border-sky-400"
-              />
-            </div>
-          </div>
-        )}
+            {speaker1SourceLang === 'auto' && (
+              <p className="text-[10px] text-amber-300/90 leading-tight">
+                Cebuano or a dialect? Pick it from the list — it can't be auto-detected. Tagalog, Korean
+                and Chinese are also more accurate when picked.
+              </p>
+            )}
 
-        {/* Two-way conversation mode toggle: one phone, two people take turns */}
-        {!isFocusMode && (
-          <button
-            type="button"
-            onClick={handleToggleConversationMode}
-            className={`mx-4 mt-2 px-3 py-1.5 rounded-xl border flex items-center justify-between gap-2 text-left transition cursor-pointer ${
-              conversationMode
-                ? 'bg-indigo-500/10 border-indigo-500/40'
-                : 'bg-slate-900/60 border-slate-800 hover:border-slate-700'
-            }`}
-            title="One phone, two people taking turns. A Flip button swaps who is speaking."
-          >
-            <span className="flex items-center gap-2 min-w-0">
-              <Users
-                className={`w-4 h-4 shrink-0 ${conversationMode ? 'text-indigo-300' : 'text-slate-400'}`}
-              />
-              <span className="min-w-0">
-                <span
-                  className={`block text-[11px] font-semibold ${conversationMode ? 'text-indigo-100' : 'text-slate-200'}`}
-                >
-                  Face-to-face conversation
-                </span>
-                <span className="block text-[9px] text-slate-400 leading-tight truncate">
-                  {isAutoFollowActive
-                    ? 'Hands-free: just talk — it follows both languages automatically.'
-                    : "One phone, take turns. Tap Flip to swap who's speaking."}
-                </span>
-              </span>
-            </span>
-            <span
-              className={`w-9 h-5 rounded-full relative transition shrink-0 ${
-                conversationMode ? 'bg-indigo-500' : 'bg-slate-700'
-              }`}
-            >
-              <span
-                className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all ${
-                  conversationMode ? 'left-[18px]' : 'left-0.5'
-                }`}
-              />
-            </span>
-          </button>
-        )}
+            {conversationMode && (
+              <p className="text-[10px] text-indigo-300/90 leading-tight">
+                {isAutoFollowActive
+                  ? 'Face-to-face · hands-free: just talk, both languages are followed automatically.'
+                  : canFlipConversation
+                  ? 'Face-to-face: tap 1 or 2 for whoever is talking.'
+                  : 'Face-to-face: pick a specific language for both sides (not Auto) to switch speakers.'}
+              </p>
+            )}
 
-        {/* Code-switching toggle: only meaningful for a Chirp-only source language (e.g. Cebuano),
-            where the pastor commonly mixes in English (e.g. reading a projected English verse). */}
-        {!isFocusMode && isChirpOnlyLanguage(speaker1SourceLang) && (
-          <button
-            type="button"
-            onClick={handleToggleChirpMixEnglish}
-            className={`mx-4 mt-2 px-3 py-1.5 rounded-xl border flex items-center justify-between gap-2 text-left transition cursor-pointer ${
-              chirpMixEnglish
-                ? 'bg-emerald-500/10 border-emerald-500/40'
-                : 'bg-slate-900/60 border-slate-800 hover:border-slate-700'
-            }`}
-            title="Turn on when the speaker mixes English with the local language (e.g. reading an English Bible verse)."
-          >
-            <span className="flex items-center gap-2 min-w-0">
-              <Languages
-                className={`w-4 h-4 shrink-0 ${chirpMixEnglish ? 'text-emerald-300' : 'text-slate-400'}`}
-              />
-              <span className="min-w-0">
-                <span
-                  className={`block text-[11px] font-semibold ${chirpMixEnglish ? 'text-emerald-100' : 'text-slate-200'}`}
-                >
-                  Speaker mixes in English
-                </span>
-                <span className="block text-[9px] text-slate-400 leading-tight truncate">
-                  Recognize the local language and English together.
-                </span>
-              </span>
-            </span>
-            <span
-              className={`w-9 h-5 rounded-full relative transition shrink-0 ${
-                chirpMixEnglish ? 'bg-emerald-500' : 'bg-slate-700'
-              }`}
-            >
-              <span
-                className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all ${
-                  chirpMixEnglish ? 'left-[18px]' : 'left-0.5'
-                }`}
-              />
-            </span>
-          </button>
-        )}
-
-        {/* Compact Stage Voice Selection Bar (Option 2) */}
-        {!isFocusMode && (
-          <div className="px-3.5 py-1.5 bg-slate-950 border-b border-slate-900 flex items-center justify-between gap-2 shrink-0 animate-in fade-in duration-200">
-            {/* Compact Dropdown Trigger */}
-            <button
-              type="button"
-              onClick={() => setIsVoiceSelectorOpen(true)}
-              className="px-2.5 py-1 rounded-full bg-slate-900 hover:bg-slate-800/90 border border-slate-800 hover:border-slate-700 text-slate-200 text-[11px] font-semibold flex items-center gap-1.5 transition cursor-pointer max-w-[68%] shrink-0 shadow-sm"
-              title="Click to select stage voice channel, isolate preacher, or toggle 2-window view"
-            >
-              <span
-                className="w-2 h-2 rounded-full shrink-0"
-                style={{ backgroundColor: currentVoiceModeMeta.color }}
-              />
-              <span className="truncate">
-                {currentVoiceModeMeta.label}
-              </span>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0 ml-0.5" />
-            </button>
-
-            {/* Stage Speaker Activity Status / Active Channel Info */}
-            <div className="flex items-center gap-1.5 overflow-hidden text-[10px] text-slate-400">
-              {isListening ? (
-                <div className="flex items-center gap-1 bg-slate-900/80 px-2 py-0.5 rounded-md border border-slate-800/80 truncate">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-                  <span className="truncate text-slate-300">
-                    Live: {speakers.find((s) => s.id === activeSpeakerId)?.label || 'Speaker 1'}
-                  </span>
-                </div>
-              ) : (
-                <span className="text-[10px] text-slate-500 truncate">
-                  {speakers.length} Voices Detected
-                </span>
-              )}
-            </div>
+            <OutputModeSelector value={outputMode} onChange={handleChangeOutputMode} />
           </div>
         )}
 
@@ -2928,97 +3043,6 @@ export function App() {
           </div>
         )}
 
-        {/* Reading Controls Toolbar: Reading vs Review, Original Language Toggle, Font Size */}
-        <div className="px-3.5 py-1.5 bg-slate-950/80 border-b border-slate-900/80 flex items-center justify-between text-[11px] text-slate-400 shrink-0">
-          <div className="flex items-center gap-1.5">
-            <div className="flex items-center gap-1 bg-slate-900/90 p-0.5 rounded-lg border border-slate-800">
-              <button
-                type="button"
-                onClick={() => setDisplayStyle('continuous')}
-                className={`px-2 py-0.5 rounded-md text-[10px] font-semibold flex items-center gap-1 transition cursor-pointer ${
-                  displayStyle === 'continuous'
-                    ? 'bg-sky-500 text-slate-950 shadow-sm'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-                title="Reading view: the live translation as a flowing transcript"
-              >
-                <AlignLeft className="w-3 h-3" />
-                Reading
-              </button>
-              <button
-                type="button"
-                onClick={() => setDisplayStyle('cards')}
-                className={`px-2 py-0.5 rounded-md text-[10px] font-semibold flex items-center gap-1 transition cursor-pointer ${
-                  displayStyle === 'cards'
-                    ? 'bg-sky-500 text-slate-950 shadow-sm'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-                title="Review view: each caption as a card with its original text and verse links"
-              >
-                <LayoutGrid className="w-3 h-3" />
-                Review
-              </button>
-            </div>
-            <button
-              type="button"
-              onClick={() => setIsModeHelpOpen((prev) => !prev)}
-              className={`p-1 rounded-md transition cursor-pointer ${
-                isModeHelpOpen ? 'text-sky-300' : 'text-slate-500 hover:text-slate-300'
-              }`}
-              title="What do Reading and Review do?"
-              aria-label="Explain the Reading and Review modes"
-            >
-              <Info className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setIsScriptureFinderOpen((prev) => !prev)}
-              className={`text-[10px] px-2 py-0.5 rounded-md border flex items-center gap-1 transition cursor-pointer ${
-                activeScripture || isScriptureFinderOpen
-                  ? 'bg-amber-500/20 border-amber-500/50 text-amber-300 font-semibold'
-                  : 'bg-slate-900 border-slate-800 text-amber-400/90 hover:border-amber-500/40'
-              }`}
-              title="Open Bible verse lookup or view detected sermon scripture"
-            >
-              <BookOpen className="w-3 h-3" />
-              <span>Bible</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowOriginalText((prev) => !prev)}
-              className={`text-[10px] px-2 py-0.5 rounded-md border transition cursor-pointer ${
-                showOriginalText
-                  ? 'bg-slate-900 border-sky-500/40 text-sky-300 font-medium'
-                  : 'bg-slate-950 border-slate-800 text-slate-500 hover:text-slate-400'
-              }`}
-              title="Toggle original church speech subtitles"
-            >
-              {showOriginalText ? 'Original: ON' : 'Original: OFF'}
-            </button>
-
-            <div className="flex items-center bg-slate-900 border border-slate-800 rounded-md p-0.5 gap-0.5">
-              {(['normal', 'large', 'xl'] as const).map((sz) => (
-                <button
-                  key={sz}
-                  type="button"
-                  onClick={() => setFontSizeScale(sz)}
-                  className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase transition cursor-pointer ${
-                    fontSizeScale === sz
-                      ? 'bg-slate-800 text-sky-400'
-                      : 'text-slate-500 hover:text-slate-300'
-                  }`}
-                >
-                  {sz === 'normal' ? 'A' : sz === 'large' ? 'A+' : 'A++'}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-
         {/* First-time / (i) helper explaining the two caption modes and tappable verses */}
         {isModeHelpOpen && (
           <div className="mx-3.5 mt-2 bg-slate-900/95 border border-sky-500/30 rounded-xl px-3 py-2 text-[11px] text-slate-300 flex items-start gap-2 shadow-lg animate-in fade-in duration-150">
@@ -3067,6 +3091,7 @@ export function App() {
                     setIsSearchingScripture(false);
                     if (data) {
                       setActiveScripture(data);
+                      setActiveScriptureLinkRef(refs[0]);
                       setIsScriptureExpanded(true);
                     }
                   });
@@ -3104,6 +3129,7 @@ export function App() {
                         setIsSearchingScripture(false);
                         if (data) {
                           setActiveScripture(data);
+                          setActiveScriptureLinkRef(refs[0]);
                           setIsScriptureExpanded(true);
                         }
                       });
@@ -3169,6 +3195,12 @@ export function App() {
             >
               “{activeScripture.text}”
             </p>
+            {activeScriptureLinkRef && (
+              <OpenInBrowserLink
+                url={buildBibleGatewayUrl(activeScriptureLinkRef, targetLangCode)}
+                label="Read the full passage in your browser"
+              />
+            )}
           </div>
         )}
 
@@ -3319,7 +3351,33 @@ export function App() {
             </div>
           )}
 
-          {visibleSegments.length === 0 ? (
+          {outputMode === 'audio' ? (
+            /* Audio only: no captions, just a calm "it's playing in your earphones" screen. */
+            <div className="h-full flex flex-col items-center justify-center text-center px-6 space-y-3">
+              <div
+                className={`w-20 h-20 rounded-full flex items-center justify-center border ${
+                  isListening ? 'bg-sky-500/10 border-sky-500/40 animate-pulse' : 'bg-slate-900 border-slate-800'
+                }`}
+              >
+                <Headphones className="w-9 h-9 text-sky-400" />
+              </div>
+              <h2 className="text-lg font-bold text-white">
+                {isListening ? 'Translation is playing in your earphones' : 'Audio only'}
+              </h2>
+              <p className="text-xs text-slate-400 leading-relaxed max-w-xs">
+                {isListening
+                  ? 'Text is hidden. Verses still pop up above so you can open them in your browser.'
+                  : 'Put your earphones on and tap the microphone below.'}
+              </p>
+              <button
+                type="button"
+                onClick={() => handleChangeOutputMode('both')}
+                className="text-xs font-semibold text-sky-300 hover:text-white underline underline-offset-2 cursor-pointer"
+              >
+                Show the text too
+              </button>
+            </div>
+          ) : visibleSegments.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-center px-6 space-y-3">
               <div
                 className={`w-14 h-14 rounded-full flex items-center justify-center border ${
@@ -3346,12 +3404,12 @@ export function App() {
                   <p className="text-xs text-slate-400 leading-relaxed">
                     Captions appear here as soon as someone speaks. Nothing yet? Make sure the phone
                     can clearly hear the speaker or PA — move it closer, raise the Distance Boost, or
-                    check that the right Speaker&nbsp;1 language is selected.
+                    check that the right speaker language is selected.
                   </p>
                 ) : (
                   <p className="text-xs text-slate-400 leading-relaxed">
-                    Put your earphones on and tap the microphone below, or switch to TAB / Online
-                    Sermon to stream live church audio.
+                    Put your earphones on and tap the microphone below. To translate an online
+                    sermon on a computer, open ≡ and choose TAB / Online.
                   </p>
                 )}
               </div>
@@ -3389,10 +3447,121 @@ export function App() {
           )}
         </main>
 
-        {/* SIMPLE 3-BUTTON THUMB BAR AT BOTTOM OF ANDROID PHONE */}
+        {/* Bottom bar: Save / Share · big Mic · Distance Boost. Everything else lives in ≡. */}
         <footer className="px-5 pt-2.5 pb-5 bg-slate-950/95 border-t border-slate-900 shrink-0">
-          {/* Quick Audio Source Selector: Physical Mic vs TAB / Online Sermon */}
-          <div className="flex items-center justify-center mb-2">
+          {/* End of the sermon: one clear prompt to keep or send the transcript. */}
+          {showEndOfServicePrompt && !isListening && transcriptLineCount > 0 && (
+            <div className="mb-2.5 p-2.5 rounded-xl bg-sky-500/10 border border-sky-500/30 flex items-center justify-between gap-2 animate-in fade-in duration-150">
+              <span className="text-xs text-sky-100 leading-snug">Finished? Keep this sermon or send it to someone.</span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsSaveShareOpen(true);
+                    setShowEndOfServicePrompt(false);
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-sky-500 text-slate-950 font-bold text-xs flex items-center gap-1 cursor-pointer"
+                >
+                  <Share2 className="w-3.5 h-3.5" /> Save / Share
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowEndOfServicePrompt(false)}
+                  className="p-1.5 text-sky-300 hover:text-white cursor-pointer"
+                  aria-label="Dismiss"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className="flex items-center justify-between">
+            {/* Left Button: Save / Share the transcript */}
+            <button
+              type="button"
+              onClick={() => setIsSaveShareOpen(true)}
+              disabled={transcriptLineCount === 0}
+              className="flex flex-col items-center gap-1 w-20 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+              title={transcriptLineCount === 0 ? 'Nothing to save yet' : 'Save or share the sermon transcript'}
+            >
+              <div className="w-11 h-11 rounded-full flex items-center justify-center border bg-slate-900 border-slate-800 text-sky-300">
+                <Share2 className="w-5 h-5" />
+              </div>
+              <span className="text-[10px] font-medium text-slate-400">Save / Share</span>
+            </button>
+
+
+            {/* Center Primary Microphone / Tab Audio / Stop Button */}
+            <div className="flex flex-col items-center">
+              <button
+                type="button"
+                onClick={toggleLiveMicrophone}
+                className={`w-16 h-16 rounded-full flex items-center justify-center shadow-xl transition transform active:scale-95 cursor-pointer relative ${
+                  isListening
+                    ? 'bg-rose-500 text-slate-950 shadow-rose-500/30'
+                    : audioConfig.audioSource === 'tab'
+                    ? 'bg-emerald-400 text-slate-950 shadow-emerald-500/30'
+                    : 'bg-sky-500 text-slate-950 shadow-sky-500/30'
+                }`}
+              >
+                {isListening && meter.isVoiceDetected && (
+                  <span className="absolute inset-0 rounded-full border-2 border-rose-400 animate-ping opacity-40" />
+                )}
+                {isProcessingChunk ? (
+                  <Sparkles className="w-7 h-7 animate-spin" />
+                ) : isListening ? (
+                  <Square className="w-6 h-6 fill-current" />
+                ) : audioConfig.audioSource === 'tab' ? (
+                  <Tv className="w-7 h-7" />
+                ) : (
+                  <Mic className="w-7 h-7" />
+                )}
+              </button>
+              <span className="text-[11px] font-semibold text-slate-200 mt-1">
+                {isListening
+                  ? audioConfig.audioSource === 'tab'
+                    ? 'Stop Tab Stream'
+                    : 'Tap to Stop Mic'
+                  : audioConfig.audioSource === 'tab'
+                  ? 'Capture Tab Audio'
+                  : 'Tap to Listen'}
+              </span>
+            </div>
+
+            {/* Right Button: Distance Boost (Auto → Front Row → Pew → Back Row → Auto) */}
+            <button
+              type="button"
+              onClick={cycleDistanceBoost}
+              className="flex flex-col items-center gap-1 w-20 cursor-pointer"
+              title="Distance Boost: tap to cycle Auto → Front Row → Pew → Back Row. Fine control is under ≡."
+            >
+              <div
+                className={`w-11 h-11 rounded-full flex flex-col items-center justify-center border font-bold leading-none transition ${
+                  boostPreset === 'auto'
+                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                    : boostPreset === 'back-row'
+                    ? 'bg-amber-500/20 border-amber-500/50 text-amber-300'
+                    : boostPreset === 'pew' || boostPreset === 'custom'
+                    ? 'bg-sky-500/15 border-sky-500/40 text-sky-300'
+                    : 'bg-slate-900 border-slate-800 text-slate-400'
+                }`}
+              >
+                {boostPreset === 'auto' && <span className="text-[8px] tracking-wide">AUTO</span>}
+                <span className="text-xs">+{audioConfig.preAmpGainDb}dB</span>
+              </div>
+              <span className="text-[10px] font-medium text-slate-400">{boostPresetLabel(boostPreset)}</span>
+            </button>
+          </div>
+
+          {/* Android Home Gesture Pill */}
+          <div className="w-28 h-1 bg-slate-800 rounded-full mx-auto mt-4 hidden sm:block" />
+        </footer>
+
+        {/* ≡ Menu: every setting that used to crowd the main screen. */}
+        <MenuSheet isOpen={isMenuOpen} onClose={() => setIsMenuOpen(false)}>
+          <MenuSection title="Listening">
+          <div className="flex items-center">
             <div className="inline-flex bg-slate-900/90 border border-slate-800 rounded-full p-0.5 shadow-inner">
               <button
                 type="button"
@@ -3445,54 +3614,233 @@ export function App() {
             </div>
           </div>
 
-          {/* Automatic Connection Mode status & QR Caption Share (Church Presenter / Church-Cap-inspired).
-              Connection mode is detected automatically (see `probeCloudConnectivity`) and is purely
-              informational — there is nothing to press here, which matters for missionaries/remote
-              venues who won't know to flip a manual switch before a service starts. */}
-          <div className="flex items-center gap-2 mt-2">
-            <div
-              title="Automatically detected: switches to the on-device Whisper + translation pipeline whenever the cloud connection is down or unusable, and back to cloud whenever it recovers."
-              className={`flex-1 px-3 py-1.5 rounded-full text-[10px] font-semibold flex items-center justify-center gap-1.5 border ${
-                connectionMode === 'offline'
-                  ? 'bg-amber-400/20 border-amber-400/50 text-amber-300'
-                  : connectionMode === 'checking'
-                  ? 'bg-slate-900 border-slate-800 text-slate-400'
-                  : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+            {/* Fine Distance Boost control (0–24 dB) + Auto */}
+            <div className="px-3 py-2.5 rounded-xl border bg-slate-900/60 border-slate-800 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="menu-boost-slider" className="text-[11px] font-semibold text-slate-200">
+                  Distance Boost
+                </label>
+                <span className="text-[11px] font-mono font-semibold text-sky-300">
+                  +{audioConfig.preAmpGainDb} dB · {boostPresetLabel(boostPreset)}
+                </span>
+              </div>
+              <input
+                id="menu-boost-slider"
+                type="range"
+                min={BOOST_MIN_DB}
+                max={BOOST_MAX_DB}
+                step={1}
+                value={audioConfig.preAmpGainDb}
+                onChange={(e) => applyBoost(Number(e.target.value), 'custom')}
+                className="w-full accent-sky-400 cursor-pointer"
+              />
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[9px] text-slate-400 leading-tight">
+                  Volume only — it won&apos;t fix echo. Moving the phone closer to a speaker helps more.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => applyBoost(audioConfig.preAmpGainDb, 'auto')}
+                  aria-pressed={boostPreset === 'auto'}
+                  className={`shrink-0 px-2.5 py-1 rounded-lg text-[10px] font-bold cursor-pointer ${
+                    boostPreset === 'auto'
+                      ? 'bg-emerald-500 text-slate-950'
+                      : 'bg-slate-800 text-slate-300 hover:text-white'
+                  }`}
+                >
+                  Auto
+                </button>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setIsMenuOpen(false);
+                setIsVoiceSelectorOpen(true);
+              }}
+              title="Click to select stage voice channel or isolate the preacher"
+              className="w-full px-3 py-2 rounded-xl border bg-slate-900/60 border-slate-800 hover:border-slate-700 flex items-center justify-between gap-2 text-left cursor-pointer"
+            >
+              <span className="flex items-center gap-2 min-w-0">
+                <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: currentVoiceModeMeta.color }} />
+                <span className="min-w-0">
+                  <span className="block text-[11px] font-semibold text-slate-200">Stage voices</span>
+                  <span className="block text-[9px] text-slate-400 truncate">{currentVoiceModeMeta.label}</span>
+                </span>
+              </span>
+              <ChevronDown className="w-4 h-4 text-slate-400 -rotate-90" />
+            </button>
+        {(
+          <button
+            type="button"
+            onClick={handleToggleConversationMode}
+            className={`w-full px-3 py-1.5 rounded-xl border flex items-center justify-between gap-2 text-left transition cursor-pointer ${
+              conversationMode
+                ? 'bg-indigo-500/10 border-indigo-500/40'
+                : 'bg-slate-900/60 border-slate-800 hover:border-slate-700'
+            }`}
+            title="One phone, two people taking turns. Tap 1 or 2 on the language bar for whoever is talking."
+          >
+            <span className="flex items-center gap-2 min-w-0">
+              <Users
+                className={`w-4 h-4 shrink-0 ${conversationMode ? 'text-indigo-300' : 'text-slate-400'}`}
+              />
+              <span className="min-w-0">
+                <span
+                  className={`block text-[11px] font-semibold ${conversationMode ? 'text-indigo-100' : 'text-slate-200'}`}
+                >
+                  Face-to-face conversation
+                </span>
+                <span className="block text-[9px] text-slate-400 leading-tight truncate">
+                  {isAutoFollowActive
+                    ? 'Hands-free: just talk — it follows both languages automatically.'
+                    : 'One phone, take turns. Tap 1 or 2 for whoever is talking.'}
+                </span>
+              </span>
+            </span>
+            <span
+              className={`w-9 h-5 rounded-full relative transition shrink-0 ${
+                conversationMode ? 'bg-indigo-500' : 'bg-slate-700'
               }`}
             >
-              {connectionMode === 'offline' ? (
-                <WifiOff className="w-3 h-3" />
-              ) : (
-                <Wifi className="w-3 h-3" />
-              )}
-              {connectionMode === 'offline'
-                ? 'Offline Mode (Local On-Device Engine)'
-                : connectionMode === 'checking'
-                ? 'Checking Connection…'
-                : 'Cloud Mode'}
+              <span
+                className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all ${
+                  conversationMode ? 'left-[18px]' : 'left-0.5'
+                }`}
+              />
+            </span>
+          </button>
+        )}
+
+        {isChirpOnlyLanguage(speaker1SourceLang) && (
+          <button
+            type="button"
+            onClick={handleToggleChirpMixEnglish}
+            className={`w-full px-3 py-1.5 rounded-xl border flex items-center justify-between gap-2 text-left transition cursor-pointer ${
+              chirpMixEnglish
+                ? 'bg-emerald-500/10 border-emerald-500/40'
+                : 'bg-slate-900/60 border-slate-800 hover:border-slate-700'
+            }`}
+            title="Turn on when the speaker mixes English with the local language (e.g. reading an English Bible verse)."
+          >
+            <span className="flex items-center gap-2 min-w-0">
+              <Languages
+                className={`w-4 h-4 shrink-0 ${chirpMixEnglish ? 'text-emerald-300' : 'text-slate-400'}`}
+              />
+              <span className="min-w-0">
+                <span
+                  className={`block text-[11px] font-semibold ${chirpMixEnglish ? 'text-emerald-100' : 'text-slate-200'}`}
+                >
+                  Speaker mixes in English
+                </span>
+                <span className="block text-[9px] text-slate-400 leading-tight truncate">
+                  Recognize the local language and English together.
+                </span>
+              </span>
+            </span>
+            <span
+              className={`w-9 h-5 rounded-full relative transition shrink-0 ${
+                chirpMixEnglish ? 'bg-emerald-500' : 'bg-slate-700'
+              }`}
+            >
+              <span
+                className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all ${
+                  chirpMixEnglish ? 'left-[18px]' : 'left-0.5'
+                }`}
+              />
+            </span>
+          </button>
+        )}
+
+          </MenuSection>
+
+          <MenuSection title="Reading">
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800">
+              {(['continuous', 'cards'] as const).map((style) => (
+                <button
+                  key={style}
+                  type="button"
+                  onClick={() => setDisplayStyle(style)}
+                  className={`py-1.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer ${
+                    displayStyle === style ? 'bg-sky-500 text-slate-950' : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                  title={
+                    style === 'continuous'
+                      ? 'Reading view: the live translation as a flowing transcript'
+                      : 'Review view: each caption as a card with its original text and verse links'
+                  }
+                >
+                  {style === 'continuous' ? <AlignLeft className="w-3.5 h-3.5" /> : <LayoutGrid className="w-3.5 h-3.5" />}
+                  {style === 'continuous' ? 'Reading' : 'Review'}
+                </button>
+              ))}
             </div>
-            {/* Consolidated "Share" menu (plain-language renaming + grouping): replaces the former
-               two side-by-side "Share QR" / "Broadcast Overlay" buttons, which looked like variants
-               of the same thing and required the operator to already know jargon like "OBS" or
-               "overlay" to pick the right one. One entry point now exposes both distribution
-               channels with self-explanatory labels describing *where* captions end up. */}
-            <div className="relative">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs text-slate-300">Text size</span>
+              <div className="flex items-center bg-slate-950 border border-slate-800 rounded-lg p-0.5 gap-0.5">
+                {(['normal', 'large', 'xl'] as const).map((sz) => (
+                  <button
+                    key={sz}
+                    type="button"
+                    onClick={() => setFontSizeScale(sz)}
+                    className={`px-2.5 py-1 rounded-md text-xs font-bold cursor-pointer ${
+                      fontSizeScale === sz ? 'bg-slate-800 text-sky-400' : 'text-slate-500 hover:text-slate-300'
+                    }`}
+                  >
+                    {sz === 'normal' ? 'A' : sz === 'large' ? 'A+' : 'A++'}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <label className="flex items-center justify-between gap-2 text-xs text-slate-300 cursor-pointer">
+              Show what the speaker said (original)
+              <input
+                type="checkbox"
+                checked={showOriginalText}
+                onChange={() => setShowOriginalText((prev) => !prev)}
+                className="accent-sky-500 w-4 h-4"
+              />
+            </label>
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
-                onClick={() => setIsShareMenuOpen((prev) => !prev)}
-                title="Share the live captions with congregants' phones, or send them to a projector/stream."
-                className={`px-3 py-1.5 rounded-full text-[10px] font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer border ${
-                  isShareMenuOpen
-                    ? 'bg-slate-800 border-slate-700 text-slate-100'
-                    : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
-                }`}
+                onClick={() => {
+                  setIsFocusMode(true);
+                  setIsMenuOpen(false);
+                }}
+                className="py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <QrCode className="w-3 h-3" />
-                Share
-                <ChevronDown className={`w-3 h-3 transition-transform ${isShareMenuOpen ? 'rotate-180' : ''}`} />
+                <Maximize2 className="w-3.5 h-3.5" /> Full-screen text
               </button>
-              {isShareMenuOpen && (
-                <div className="absolute right-0 bottom-full mb-2 w-60 rounded-xl border border-slate-800 bg-slate-900 shadow-xl z-20 overflow-hidden">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsScriptureFinderOpen(true);
+                  setIsMenuOpen(false);
+                }}
+                className="py-2 rounded-xl bg-amber-500/15 border border-amber-500/30 hover:bg-amber-500/25 text-amber-200 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <BookOpen className="w-3.5 h-3.5" /> Look up a verse
+              </button>
+            </div>
+            {segments.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (!window.confirm('Clear all captions on screen? Save or share them first if you want to keep them.')) return;
+                  speechEngineRef.current?.stopAll();
+                  setSegments([]);
+                  setIsMenuOpen(false);
+                }}
+                className="w-full py-2 rounded-xl bg-slate-950 border border-slate-800 hover:border-rose-500/40 text-rose-300 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" /> Clear captions
+              </button>
+            )}
+          </MenuSection>
+
+          <MenuSection title="Share live captions">
+            <div className="rounded-xl border border-slate-800 bg-slate-950/60 overflow-hidden">
                   <button
                     type="button"
                     onClick={() => {
@@ -3500,7 +3848,7 @@ export function App() {
                         setCaptionShareSessionId(createCaptionSessionId());
                       }
                       setIsShareQrOpen(true);
-                      setIsShareMenuOpen(false);
+                      setIsMenuOpen(false);
                     }}
                     className="w-full text-left px-3 py-2.5 flex items-start gap-2.5 hover:bg-slate-800 transition cursor-pointer"
                   >
@@ -3526,7 +3874,7 @@ export function App() {
                       } catch {
                         window.prompt('Copy this screen/stream overlay URL:', overlayUrl);
                       }
-                      setIsShareMenuOpen(false);
+                      setIsMenuOpen(false);
                     }}
                     className="w-full text-left px-3 py-2.5 flex items-start gap-2.5 hover:bg-slate-800 transition cursor-pointer border-t border-slate-800"
                   >
@@ -3545,7 +3893,7 @@ export function App() {
                         setCaptionShareSessionId(createCaptionSessionId());
                       }
                       setIsTvShareOpen(true);
-                      setIsShareMenuOpen(false);
+                      setIsMenuOpen(false);
                     }}
                     className="w-full text-left px-3 py-2.5 flex items-start gap-2.5 hover:bg-slate-800 transition cursor-pointer border-t border-slate-800"
                   >
@@ -3561,7 +3909,7 @@ export function App() {
                     type="button"
                     onClick={() => {
                       setIsCompanionOpen(true);
-                      setIsShareMenuOpen(false);
+                      setIsMenuOpen(false);
                     }}
                     className="w-full text-left px-3 py-2.5 flex items-start gap-2.5 hover:bg-slate-800 transition cursor-pointer border-t border-slate-800"
                   >
@@ -3573,168 +3921,44 @@ export function App() {
                       </span>
                     </span>
                   </button>
-                </div>
-              )}
             </div>
-          </div>
+          </MenuSection>
 
-          {/* Two-way conversation banner: shows the current direction + a big Flip button */}
-          {conversationMode && (
-            <div className="mb-2 px-3 py-2 rounded-xl bg-indigo-500/10 border border-indigo-500/30 flex items-center justify-between gap-2 animate-in fade-in duration-150">
-              <div className="flex items-center gap-2 min-w-0">
-                <Users className="w-4 h-4 text-indigo-300 shrink-0" />
-                <div className="min-w-0">
-                  <div className="text-[10px] uppercase tracking-wide text-indigo-300/80 font-semibold">
-                    {isAutoFollowActive ? 'Face-to-face · Hands-free' : 'Face-to-face'}
-                  </div>
-                  {isAutoFollowActive ? (
-                    <div className="text-xs text-indigo-100 font-medium truncate">
-                      Just talk —{' '}
-                      {SUPPORTED_LANGUAGES.find((l) => l.code === speaker1SourceLang)?.name ||
-                        speaker1SourceLang}{' '}
-                      ⇄{' '}
-                      {SUPPORTED_LANGUAGES.find((l) => l.code === targetLangCode)?.name ||
-                        targetLangCode}
-                    </div>
-                  ) : canFlipConversation ? (
-                    <div className="text-xs text-indigo-100 font-medium truncate">
-                      Speaking:{' '}
-                      {describeTurn(
-                        { source: speaker1SourceLang, target: targetLangCode },
-                        (code) => SUPPORTED_LANGUAGES.find((l) => l.code === code)?.name
-                      )}
-                    </div>
-                  ) : (
-                    <div className="text-xs text-amber-300 font-medium truncate">
-                      Pick a specific language for both sides (not Auto) to enable flipping.
-                    </div>
-                  )}
-                </div>
-              </div>
-              {isAutoFollowActive ? (
-                <span
-                  className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold shrink-0 bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
-                  title="Both languages are detected automatically — no need to flip."
-                >
-                  <ArrowLeftRight className="w-4 h-4" />
-                  Auto
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handleFlipConversation}
-                  disabled={!canFlipConversation}
-                  className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition shrink-0 ${
-                    canFlipConversation
-                      ? 'bg-indigo-500 text-slate-950 active:scale-95 cursor-pointer shadow-lg shadow-indigo-500/30'
-                      : 'bg-slate-800 text-slate-500 cursor-not-allowed'
-                  }`}
-                  title="Swap who is speaking"
-                >
-                  <ArrowLeftRight className="w-4 h-4" />
-                  Flip
-                </button>
-              )}
-            </div>
-          )}
-
-          <div className="flex items-center justify-between">
-            {/* Left Button: Earphones Audio ON / OFF */}
-            <button
-              type="button"
-              onClick={() => {
-                const next = !speechConfig.enabled;
-                setSpeechConfig((prev) => ({ ...prev, enabled: next }));
-                speechEngineRef.current?.updateConfig({ enabled: next });
-              }}
-              className="flex flex-col items-center gap-1 w-20 cursor-pointer"
-            >
-              <div
-                className={`w-11 h-11 rounded-full flex items-center justify-center border transition ${
-                  speechConfig.enabled
-                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-400'
-                    : 'bg-slate-900 border-slate-800 text-slate-500'
-                }`}
-              >
-                {speechConfig.enabled ? (
-                  <Headphones className="w-5 h-5" />
-                ) : (
-                  <VolumeX className="w-5 h-5" />
-                )}
-              </div>
-              <span className="text-[10px] font-medium text-slate-400">
-                {speechConfig.enabled ? 'Audio ON' : 'Text Only'}
-              </span>
-            </button>
-
-            {/* Center Primary Microphone / Tab Audio / Stop Button */}
-            <div className="flex flex-col items-center">
+          <MenuSection title="More">
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
-                onClick={toggleLiveMicrophone}
-                className={`w-16 h-16 rounded-full flex items-center justify-center shadow-xl transition transform active:scale-95 cursor-pointer relative ${
-                  isListening
-                    ? 'bg-rose-500 text-slate-950 shadow-rose-500/30'
-                    : audioConfig.audioSource === 'tab'
-                    ? 'bg-emerald-400 text-slate-950 shadow-emerald-500/30'
-                    : 'bg-sky-500 text-slate-950 shadow-sky-500/30'
-                }`}
+                onClick={() => {
+                  setIsQuickStartOpen(true);
+                  setIsMenuOpen(false);
+                }}
+                className="py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                {isListening && meter.isVoiceDetected && (
-                  <span className="absolute inset-0 rounded-full border-2 border-rose-400 animate-ping opacity-40" />
-                )}
-                {isProcessingChunk ? (
-                  <Sparkles className="w-7 h-7 animate-spin" />
-                ) : isListening ? (
-                  <Square className="w-6 h-6 fill-current" />
-                ) : audioConfig.audioSource === 'tab' ? (
-                  <Tv className="w-7 h-7" />
-                ) : (
-                  <Mic className="w-7 h-7" />
-                )}
+                <Info className="w-3.5 h-3.5" /> Quick Start guide
               </button>
-              <span className="text-[11px] font-semibold text-slate-200 mt-1">
-                {isListening
-                  ? audioConfig.audioSource === 'tab'
-                    ? 'Stop Tab Stream'
-                    : 'Tap to Stop Mic'
-                  : audioConfig.audioSource === 'tab'
-                  ? 'Capture Tab Audio'
-                  : 'Tap to Listen'}
-              </span>
-            </div>
-
-            {/* Right Button: 1-Tap Back-Row Mic Boost */}
-            <button
-              type="button"
-              onClick={cycleDistanceBoost}
-              className="flex flex-col items-center gap-1 w-20 cursor-pointer"
-              title="Tap to boost weak church loudspeakers when sitting far back"
-            >
-              <div
-                className={`w-11 h-11 rounded-full flex items-center justify-center border text-xs font-bold transition ${
-                  boostPreset === 'back-row'
-                    ? 'bg-amber-500/20 border-amber-500/50 text-amber-300'
-                    : boostPreset === 'pew'
-                    ? 'bg-sky-500/15 border-sky-500/40 text-sky-300'
-                    : 'bg-slate-900 border-slate-800 text-slate-400'
-                }`}
+              <button
+                type="button"
+                onClick={() => {
+                  setIsSettingsOpen(true);
+                  setIsMenuOpen(false);
+                }}
+                title="Settings & Pre-Paid Minutes"
+                className="py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                +{audioConfig.preAmpGainDb}dB
-              </div>
-              <span className="text-[10px] font-medium text-slate-400">
-                {boostPreset === 'back-row'
-                  ? 'Back Row Max'
-                  : boostPreset === 'pew'
-                  ? 'Pew Boost'
-                  : 'Front Row'}
-              </span>
-            </button>
-          </div>
+                <Settings className="w-3.5 h-3.5" /> Advanced settings
+              </button>
+            </div>
+          </MenuSection>
+        </MenuSheet>
 
-          {/* Android Home Gesture Pill */}
-          <div className="w-28 h-1 bg-slate-800 rounded-full mx-auto mt-4 hidden sm:block" />
-        </footer>
+        {/* Save / Share the sermon transcript (plain text). */}
+        <SaveShareSheet
+          isOpen={isSaveShareOpen}
+          onClose={() => setIsSaveShareOpen(false)}
+          buildText={buildTranscriptText}
+          fileName={transcriptFileName(segments[0]?.timestamp ?? Date.now())}
+          lineCount={transcriptLineCount}
+        />
 
         {/* Non-blocking Chirp operator access-code card (replaces the old window.prompt) */}
         <ChirpAccessCodePrompt />
@@ -3842,10 +4066,10 @@ export function App() {
               <p className="text-[12px] text-slate-400 mb-4">Four steps to start captioning a service.</p>
               <ol className="space-y-3 mb-5">
                 {[
-                  <>Set <span className="font-semibold text-sky-300">Speaker 1</span> to the language the preacher speaks (e.g. Cebuano).</>,
-                  <>Set <span className="font-semibold text-sky-300">Translate To</span> to the language the audience needs — the translated voice plays into earphones.</>,
+                  <>Set <span className="font-semibold text-sky-300">Speaker language</span> to the language the preacher speaks (e.g. Cebuano), or leave it on Auto-Detect.</>,
+                  <>Set <span className="font-semibold text-sky-300">Translate to</span> to the language you need, then pick <span className="font-semibold text-sky-300">Text</span>, <span className="font-semibold text-sky-300">Audio</span> (earphones) or <span className="font-semibold text-sky-300">Both</span>.</>,
                   <>Place the phone where it clearly hears the PA. If captions are faint, raise <span className="font-semibold text-sky-300">Distance Boost</span>.</>,
-                  <>Tap the <span className="font-semibold text-sky-300">microphone</span> to start. Captions appear in a second or two. Use <span className="font-semibold text-sky-300">Share → QR</span> so the audience reads on their own phones.</>,
+                  <>Tap the <span className="font-semibold text-sky-300">microphone</span> to start. Captions appear in a second or two. Afterwards, tap <span className="font-semibold text-sky-300">Save / Share</span> to keep the transcript. More options are under <span className="font-semibold text-sky-300">≡</span>.</>,
                 ].map((step, i) => (
                   <li key={i} className="flex gap-3 text-[13px] leading-snug text-slate-200">
                     <span className="shrink-0 w-6 h-6 rounded-full bg-sky-500 text-slate-950 font-bold text-xs flex items-center justify-center">

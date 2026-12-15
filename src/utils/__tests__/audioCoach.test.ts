@@ -71,3 +71,22 @@ describe('evaluateAudioCoach', () => {
     expect(coach?.kind).toBe('clipping');
   });
 });
+
+describe('evaluateAudioCoach with Auto / Custom boost', () => {
+  it('stays quiet in Auto mode — Auto handles loud and quiet itself', () => {
+    expect(evaluateAudioCoach({ ...base, boostPreset: 'auto', clippingSustained: true })).toBeNull();
+    expect(evaluateAudioCoach({ ...base, boostPreset: 'auto', rmsDb: -50, msSinceLastCaption: 9000 })).toBeNull();
+  });
+
+  it('tells the operator to move closer when Auto is already at maximum', () => {
+    const coach = evaluateAudioCoach({ ...base, boostPreset: 'auto', boostDb: 24, rmsDb: -50, msSinceLastCaption: 9000 });
+    expect(coach?.kind).toBe('too-quiet');
+    expect(coach?.message).toMatch(/move the phone closer/i);
+  });
+
+  it('uses the slider value for Custom', () => {
+    expect(evaluateAudioCoach({ ...base, boostPreset: 'custom', boostDb: 0, clippingSustained: true })).toBeNull();
+    expect(evaluateAudioCoach({ ...base, boostPreset: 'custom', boostDb: 18, clippingSustained: true })?.kind).toBe('clipping');
+    expect(evaluateAudioCoach({ ...base, boostPreset: 'custom', boostDb: 24, rmsDb: -50, msSinceLastCaption: 9000 })).toBeNull();
+  });
+});

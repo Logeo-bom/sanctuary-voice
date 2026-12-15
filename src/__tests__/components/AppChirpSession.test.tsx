@@ -98,13 +98,14 @@ describe('App Chirp session boundaries', () => {
     const { unmount } = render(<App />);
     await toggle('Tap to Listen');
     await screen.findByText('Tap to Stop Mic');
-    fireEvent.click(screen.getByText('Audio ON').closest('button')!);
-    expect(screen.getByText('Text Only')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: /^Text$/ }));
+    expect(screen.getByRole('radio', { name: /^Text$/ })).toHaveAttribute('aria-checked', 'true');
     expect(mocks.stop).not.toHaveBeenCalled();
     await emitChunk(0);
     await act(async () => { request.resolve(result); await request.promise; });
     expect(await screen.findByText('Old session caption')).toBeInTheDocument();
-    fireEvent.click(screen.getByText('Text Only').closest('button')!);
+    fireEvent.click(screen.getByRole('radio', { name: /^Both$/ }));
+    expect(screen.getByRole('radio', { name: /^Both$/ })).toHaveAttribute('aria-checked', 'true');
     expect(mocks.stop).not.toHaveBeenCalled();
     unmount();
     expect(mocks.stop).toHaveBeenCalledTimes(1);

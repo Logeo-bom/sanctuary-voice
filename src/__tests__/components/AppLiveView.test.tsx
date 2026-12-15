@@ -2,6 +2,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import App from '../../App';
 
+/** Most controls live behind the ≡ menu on the new main screen. */
+async function openMenu() {
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: /Open menu/i }));
+  });
+}
+
 describe('App Live Teleprompter & Stage Controls', () => {
   beforeEach(() => {
     localStorage.clear();
@@ -21,6 +28,7 @@ describe('App Live Teleprompter & Stage Controls', () => {
       render(<App />);
     });
 
+    await openMenu();
     const readingBtn = screen.getByTitle(/Reading view/i);
     const reviewBtn = screen.getByTitle(/Review view/i);
 
@@ -52,7 +60,8 @@ describe('App Live Teleprompter & Stage Controls', () => {
       render(<App />);
     });
 
-    // Click the compact voice channel dropdown pill
+    // Open ≡, then the Stage voices row
+    await openMenu();
     const voiceChannelPill = screen.getByTitle(/Click to select stage voice channel/i);
     expect(voiceChannelPill).toBeInTheDocument();
     
@@ -84,6 +93,7 @@ describe('App Live Teleprompter & Stage Controls', () => {
       render(<App />);
     });
 
+    await openMenu();
     const voiceChannelPill = screen.getByTitle(/Click to select stage voice channel/i);
     await act(async () => {
       fireEvent.click(voiceChannelPill);
@@ -99,6 +109,7 @@ describe('App Live Teleprompter & Stage Controls', () => {
     await waitFor(() => {
       expect(screen.queryByText(/Stage Voice Channel/i)).not.toBeInTheDocument();
     });
+    await openMenu();
     expect(screen.getByTitle(/Click to select stage voice channel/i)).toHaveTextContent(/Auto-Follow/i);
   });
 
@@ -107,7 +118,8 @@ describe('App Live Teleprompter & Stage Controls', () => {
       render(<App />);
     });
 
-    // Open settings modal
+    // Open settings modal (≡ → Advanced settings)
+    await openMenu();
     const settingsBtn = screen.getByTitle(/Settings & Pre-Paid Minutes/i);
     await act(async () => {
       fireEvent.click(settingsBtn);

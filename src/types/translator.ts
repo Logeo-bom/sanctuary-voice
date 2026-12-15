@@ -39,6 +39,11 @@ export interface TranslationSegment {
   latencyMs: number;
   /** Speech recognition was unsure it heard this correctly; shown marked rather than hidden. */
   isUncertain?: boolean;
+  /**
+   * Auto-Detect only: no service actually identified the spoken language, so `sourceLanguageCode` is a
+   * fallback guess. The language bar then says "Not sure" rather than naming a possibly wrong language.
+   */
+  sourceLanguageUnsure?: boolean;
   /** Bible reference spoken in (or completed by) this clip; shown as a 📖 marker in the captions. */
   scriptureRef?: { book: string; chapter: number; verseStart: number; verseEnd?: number };
   /**

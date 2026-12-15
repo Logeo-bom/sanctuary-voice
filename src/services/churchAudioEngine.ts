@@ -162,6 +162,10 @@ export class ChurchAudioEngine {
   private highCutNode: BiquadFilterNode | null = null;
   private preAmpGainNode: GainNode | null = null;
   private compressorNode: DynamicsCompressorNode | null = null;
+  // Safety limiter after the compressor: keeps a high Distance Boost (+22 dB) on a loud PA from
+  // overloading into distortion, which made recognition fail. The recognizer is fed from here; the
+  // meter stays on the pre-limiter signal so "too loud" is still detected and the boost can back off.
+  private limiterNode: DynamicsCompressorNode | null = null;
   private analyserNode: AnalyserNode | null = null;
 
   private workletNode: AudioWorkletNode | null = null;
@@ -389,13 +393,22 @@ export class ChurchAudioEngine {
     this.compressorNode.attack.value = 0.008;
     this.compressorNode.release.value = 0.080;
 
+    // 7b. Brick-wall-style safety limiter (fast attack, high ratio, ceiling ~-3 dBFS).
+    this.limiterNode = this.audioContext.createDynamicsCompressor();
+    this.limiterNode.threshold.value = -3;
+    this.limiterNode.knee.value = 0;
+    this.limiterNode.ratio.value = 20;
+    this.limiterNode.attack.value = 0.001;
+    this.limiterNode.release.value = 0.1;
+
     // 8. Analyser for live dB meter & vocal formant detection
     this.analyserNode = this.audioContext.createAnalyser();
     this.analyserNode.fftSize = 256;
     this.analyserNode.smoothingTimeConstant = 0.65;
 
     // Studio-grade vocal DSP chain:
-    // source -> highPass (85Hz) -> synthNotch (280Hz) -> midBoost (2.8kHz) -> deEsser (6.5kHz) -> highCut (14.5kHz) -> preAmp -> compressor (-20dB 3:1) -> analyser
+    // source -> highPass (85Hz) -> synthNotch (280Hz) -> midBoost (2.8kHz) -> deEsser (6.5kHz) -> highCut (14.5kHz) -> preAmp -> compressor (-20dB 3:1) -> analyser (meter)
+    //                                                                                                       \-> limiter (-3dB 20:1) -> PCM capture (recognizer)
     this.sourceNode
       .connect(this.highPassNode)
       .connect(this.synthNotchNode)
@@ -405,6 +418,8 @@ export class ChurchAudioEngine {
       .connect(this.preAmpGainNode)
       .connect(this.compressorNode)
       .connect(this.analyserNode);
+    // Recognition path: compressor -> limiter -> PCM capture (wired in startAudioCapturePipeline).
+    this.compressorNode.connect(this.limiterNode);
 
     this.isRunning = true;
     this.startMeterLoop();
@@ -422,6 +437,8 @@ export class ChurchAudioEngine {
     highCutHz: number;
     compressorThresholdDb: number;
     compressorRatio: number;
+    limiterThresholdDb: number | null;
+    limiterRatio: number | null;
   } | null {
     if (
       !this.highPassNode ||
@@ -444,6 +461,8 @@ export class ChurchAudioEngine {
       highCutHz: this.highCutNode.frequency.value,
       compressorThresholdDb: this.compressorNode.threshold.value,
       compressorRatio: this.compressorNode.ratio.value,
+      limiterThresholdDb: this.limiterNode?.threshold.value ?? null,
+      limiterRatio: this.limiterNode?.ratio.value ?? null,
     };
   }
 
@@ -537,6 +556,8 @@ export class ChurchAudioEngine {
       this.rawStream = null;
     }
 
+    this.limiterNode = null;
+
     if (this.audioContext) {
       void this.audioContext.close();
       this.audioContext = null;
@@ -574,7 +595,7 @@ export class ChurchAudioEngine {
           this.handleRawPcmBlock(ev.data, inputSampleRate);
         };
         this.workletNode = worklet;
-        this.compressorNode.connect(worklet);
+        (this.limiterNode ?? this.compressorNode).connect(worklet);
         worklet.connect(this.silentGainNode);
         this.silentGainNode.connect(this.audioContext.destination);
         return;
@@ -593,7 +614,7 @@ export class ChurchAudioEngine {
       const inputData = e.inputBuffer.getChannelData(0);
       this.handleRawPcmBlock(new Float32Array(inputData), inputSampleRate);
     };
-    this.compressorNode.connect(this.scriptProcessorNode);
+    (this.limiterNode ?? this.compressorNode).connect(this.scriptProcessorNode);
     this.scriptProcessorNode.connect(this.silentGainNode);
     this.silentGainNode.connect(this.audioContext.destination);
   }

@@ -124,6 +124,9 @@ describe('ChurchAudioEngine DSP node configuration', () => {
     expect(dsp?.highCutHz).toBe(14500);
     expect(dsp?.compressorThresholdDb).toBe(-20);
     expect(dsp?.compressorRatio).toBe(3);
+    // Safety limiter so a big Distance Boost can't overload into distortion.
+    expect(dsp?.limiterThresholdDb).toBe(-3);
+    expect(dsp?.limiterRatio).toBe(20);
 
     engine.stop();
     expect(mockTrack.stop).toHaveBeenCalledTimes(1);

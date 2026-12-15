@@ -63,7 +63,7 @@ budget alert on the project meanwhile.
 ```bash
 npm run dev            # local dev server
 npm run build          # tsc -b && vite build (type-check + production build)
-npm test               # vitest run (26 files, 159 tests at last count)
+npm test               # vitest run (42 files, 302 tests at last count)
 npm run lint           # oxlint (warnings only; keep it error-free)
 npm run android:sync   # build web + copy into the Android project
 ```
@@ -105,6 +105,45 @@ test; default/unset = ON — see "Chirp operator access code").
   back to `true` and rotate `CHIRP_OPERATOR_ACCESS_CODE` after testing. (3) Deferred: demo link/QR for the
   Partner One-Pager, Cebuano captions-only label, auto-TTS speaking the official verse. The ~4–5s Cebuano
   caption delay fix (shorter Chirp chunk window) still needs a live re-test.
+- **Main-screen redesign (2026-12-15, from Bard's paper sketch; UI is 1st priority, the Cebuano delay
+  re-test 2nd):** the screen now belongs to the translation and everything else lives behind **≡**.
+  - Top: name + automatic Cloud/Offline badge + ≡. Language bar: **1 / 2** (who is talking; tapping 2
+    turns on face-to-face and flips the languages, needs a concrete source, not Auto) · **Speaker
+    language** → **Translate to**. Under Auto-Detect: "Detecting the language…" → "Hearing: <language>"
+    (from the latest Speaker 1 caption; tap it to lock that language in) or "Not sure — pick it from the
+    list" when no service actually identified it (`/api/translate` now returns `languageDetected`, so a
+    fallback "en" is never shown as English; logic in `src/utils/detectedLanguage.ts`), plus a tip that
+    Cebuano/dialects can't be auto-detected (Chirp needs the language up front).
+  - Big **Text / Audio / Both** switch (`src/components/OutputModeSelector.tsx`, `src/utils/outputMode.ts`):
+    Text = earphone voice off; Audio = captions hidden (calm "playing in your earphones" screen, verse
+    banner still shows); Both = default. Derived from `speechConfig.enabled` + a `captions_hidden` flag so
+    it can't drift from advanced settings.
+  - Bottom: **Save / Share** · Mic · Distance Boost. After Stop with captions on screen, a one-time
+    "Finished? Save / Share" prompt. Transcript = plain text (`src/utils/sermonTranscript.ts`), verses
+    listed with BibleGateway links; shared through the native share sheet (`@capacitor/share`, new
+    dependency, picked up by `cap sync` in the APK workflow) / Web Share, `.txt` download in browsers,
+    or Copy.
+  - **Detected verses link to BibleGateway** (`src/utils/bibleGatewayLink.ts`, version per listener
+    language, e.g. NIV / APSD-CEB / MBBTAG; unknown language → site default) from the verse banner and
+    each 📖 verse block. Plain `target=_blank` link, which Capacitor hands to the system browser.
+    **Not yet proven:** whether Android keeps the mic + earphone audio running while the user is in the
+    browser (Android silences background mic capture). Test on a real phone; the in-app verse block is
+    the fallback if it doesn't.
+  - **Distance Boost overhaul (Bard: "changing the boost didn't change anything / stopped
+    translating").** Boost is volume only (raises speech AND noise/echo equally; recognizers normalize
+    level), so it only matters for very faint speech; at +22 dB on a loud PA it overloaded into
+    distortion, which is what broke recognition. Now: (1) a **safety limiter** (-3 dBFS, 20:1, 1 ms)
+    sits between the compressor and the PCM capture in `churchAudioEngine.ts` — the meter stays
+    pre-limiter so overload is still detected; (2) **Auto Boost** is the new default
+    (`src/utils/autoBoost.ts`): every 2 s it averages voiced meter readings and steps ±3 dB toward
+    -36…-16 dBFS, backing off 6 dB on sustained clipping (0–24 dB); the audio coach stays silent on Auto
+    except "move closer" once Auto is maxed; (3) the bottom button cycles Auto → Front Row +2 → Pew +12
+    → Back Row +22 → Auto, and ≡ → Listening has a fine 0–24 dB slider ("Custom") + Auto button. Choice
+    persists per device (`sanctuary_voice_boost_v1`). Needs a live test in a real room.
+  - ≡ menu (`src/components/MenuSheet.tsx`): Mic/TAB source, Distance Boost slider, Stage voices, Face-to-face, Speaker mixes
+    English (Chirp languages), Reading/Review, text size, original text, Full-screen text, Look up a
+    verse, Clear captions (now asks first), live sharing (Phones QR / Screen / TV / Take-Home Companion),
+    Quick Start, Advanced settings.
 - Code builds and all tests pass. Reconnect now uses exponential backoff (not a 1.2s loop).
 - Cloud/Offline switching: instant OS `offline` event for hard disconnects; the 20s cloud-health
   probe needs 2 consecutive failures (~40s) before pulling a working session offline, so one blip
@@ -122,8 +161,9 @@ test; default/unset = ON — see "Chirp operator access code").
   lock when the page hides) and degrades silently where unsupported.
 - Real-time audio coaching (`src/utils/audioCoach.ts`): while listening, the live meter + caption
   gap drive a plain-language tip to raise Distance Boost (faint speech staying under the caption
-  gate) or lower it (sustained clipping). The capture taps post-pre-amp, so Distance Boost really
-  does lift a quiet/distant speaker into transcription.
+  gate) or lower it (sustained clipping). The capture taps post-pre-amp (then the safety limiter), so
+  Distance Boost really does lift a quiet/distant speaker into transcription. On Auto Boost the coach
+  only speaks up when Auto is already at maximum.
 - Session recovery (`src/services/sessionRecovery.ts`) offers a one-tap "Resume previous session?"
   after a crash/reload. It validates the snapshot's languages against the current build and drops
   any that reference a removed/unsupported language, so it can never resume into a dead code.

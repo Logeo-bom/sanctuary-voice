@@ -70,12 +70,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (deeplRes.ok) {
           const deeplData = await deeplRes.json();
           const translatedText = deeplData?.translations?.[0]?.text;
-          const detectedLang = deeplData?.translations?.[0]?.detected_source_language?.toLowerCase() || (sourceLang !== 'auto' ? sourceLang : 'en');
+          const deeplDetected = deeplData?.translations?.[0]?.detected_source_language?.toLowerCase();
+          const detectedLang = deeplDetected || (sourceLang !== 'auto' ? sourceLang : 'en');
 
           if (translatedText) {
             return res.status(200).json({
               translatedText,
               detectedLang,
+              // False when `detectedLang` is only a fallback guess, so the UI can say "Not sure".
+              languageDetected: sourceLang !== 'auto' || Boolean(deeplDetected),
               provider: 'deepl',
             });
           }
@@ -97,6 +100,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(upstreamRes.status).json({
         translatedText: trimmedText,
         detectedLang: sourceLang !== 'auto' ? sourceLang : 'en',
+        languageDetected: sourceLang !== 'auto',
         provider: 'fallback-verbatim',
       });
     }
@@ -116,6 +120,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(200).json({
       translatedText,
       detectedLang,
+      languageDetected: sourceLang !== 'auto' || typeof data?.[2] === 'string',
       provider: 'google-neural',
     });
   } catch (err) {

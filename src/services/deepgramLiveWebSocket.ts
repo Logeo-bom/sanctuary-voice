@@ -37,6 +37,12 @@ export interface DeepgramLiveSegment {
    * tags the segment with this code instead of the global target. Absent in normal (one-direction) use.
    */
   targetLanguageCode?: string;
+  /**
+   * Auto-Detect only: false when no service actually identified the language and
+   * `sourceLanguageCode` is just a fallback guess. The UI then shows "Not sure" instead of a
+   * confident (and possibly wrong) language name.
+   */
+  sourceLanguageDetected?: boolean;
 }
 
 export type OnTranscriptCallback = (segment: DeepgramLiveSegment) => void;
@@ -381,6 +387,7 @@ export class DeepgramLiveWebSocket {
       // The language this utterance was translated INTO. Normally the fixed target; in Auto-Follow
       // it's chosen per utterance from the detected language.
       let resolvedTarget = this.targetLang;
+      let languageDetected = true;
 
       if (this.autoFollow && this.autoFollowA && this.autoFollowB) {
         const pair = { source: this.autoFollowA, target: this.autoFollowB };
@@ -389,6 +396,7 @@ export class DeepgramLiveWebSocket {
         const guessTarget = resolveAutoFollowTarget(this.lastDetectedLang, pair, this.autoFollowB);
         const first = await this.translateAndDetect(dedupedSentence, 'auto', guessTarget, contextStr);
         detectedLang = first.detectedLang;
+        languageDetected = first.languageDetected;
         resolvedTarget = resolveAutoFollowTarget(detectedLang, pair, guessTarget);
         if (resolvedTarget !== guessTarget) {
           const second = await this.translateAndDetect(dedupedSentence, 'auto', resolvedTarget, contextStr);
@@ -409,6 +417,7 @@ export class DeepgramLiveWebSocket {
         );
         translatedText = r.translatedText;
         detectedLang = r.detectedLang;
+        languageDetected = r.languageDetected;
         provider = r.provider;
       }
 
@@ -425,6 +434,7 @@ export class DeepgramLiveWebSocket {
             ? 'Pastor (Pulpit PA)'
             : `Speaker ${speakerNum + 1} (Audience/Floor)`,
         sourceLanguageCode: detectedLang,
+        sourceLanguageDetected: languageDetected,
         sourceLanguageName:
           SUPPORTED_LANGUAGES.find((l) => l.code === detectedLang)?.name ||
           detectedLang.toUpperCase(),
@@ -613,7 +623,13 @@ export class DeepgramLiveWebSocket {
     sourceLang: string,
     targetLang: string,
     context?: string
-  ): Promise<{ translatedText: string; detectedLang: string; provider?: 'deepl' | 'gemini' | 'google-neural' }> {
+  ): Promise<{
+    translatedText: string;
+    detectedLang: string;
+    /** False when `detectedLang` is only a fallback guess (nothing actually identified it). */
+    languageDetected: boolean;
+    provider?: 'deepl' | 'gemini' | 'google-neural';
+  }> {
     try {
       // 1. Try our own serverless proxy endpoint first to bypass browser CORS restrictions
       const serverlessRes = await fetch(apiUrl('/api/translate'), {
@@ -633,6 +649,10 @@ export class DeepgramLiveWebSocket {
           return {
             translatedText: data.translatedText,
             detectedLang: data.detectedLang || (sourceLang !== 'auto' ? sourceLang : 'en'),
+            // Older server builds don't send `languageDetected`; trust any language they returned.
+            languageDetected:
+              sourceLang !== 'auto' ||
+              (typeof data.languageDetected === 'boolean' ? data.languageDetected : Boolean(data.detectedLang)),
             provider: data.provider || 'deepl',
           };
         }
@@ -648,7 +668,7 @@ export class DeepgramLiveWebSocket {
       )}&tl=${encodeURIComponent(targetLang)}&dt=t&q=${encodeURIComponent(text)}`;
       const res = await fetch(url);
       if (!res.ok) {
-        return { translatedText: text, detectedLang: sourceLang !== 'auto' ? sourceLang : 'en' };
+        return { translatedText: text, detectedLang: sourceLang !== 'auto' ? sourceLang : 'en', languageDetected: sourceLang !== 'auto' };
       }
       const data = await res.json();
       let translatedText = text;
@@ -656,9 +676,14 @@ export class DeepgramLiveWebSocket {
         translatedText = data[0].map((part: [string]) => part[0]).join('');
       }
       const detectedLang = typeof data?.[2] === 'string' ? data[2] : (sourceLang !== 'auto' ? sourceLang : 'en');
-      return { translatedText, detectedLang, provider: 'google-neural' };
+      return {
+        translatedText,
+        detectedLang,
+        languageDetected: sourceLang !== 'auto' || typeof data?.[2] === 'string',
+        provider: 'google-neural',
+      };
     } catch {
-      return { translatedText: text, detectedLang: sourceLang !== 'auto' ? sourceLang : 'en' };
+      return { translatedText: text, detectedLang: sourceLang !== 'auto' ? sourceLang : 'en', languageDetected: sourceLang !== 'auto' };
     }
   }
 }

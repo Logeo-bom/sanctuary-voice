@@ -96,6 +96,15 @@ test; default/unset = ON — see "Chirp operator access code").
 
 ## Current state / open items (keep this updated)
 
+- **Session handoff (2026-12-15):** picking this up on another machine / in the browser (claude.ai/code).
+  Latest commit on `main` is green (tests/build/lint); the team APK is build `1a62ed6` on Drive (link
+  below). Next things in flight: (1) write Tefanny the billing step-by-step — a free company-owned Gmail
+  (no domain needed) → ONE company billing account → **she enters her own card** on Google's official page
+  → point the Gemini project (then Chirp) at it; Gemini is the only key still blocked (402, needs billing).
+  (2) Before the team installs: set `CHIRP_REQUIRE_OPERATOR_CODE=false` in Vercel + redeploy, then flip it
+  back to `true` and rotate `CHIRP_OPERATOR_ACCESS_CODE` after testing. (3) Deferred: demo link/QR for the
+  Partner One-Pager, Cebuano captions-only label, auto-TTS speaking the official verse. The ~4–5s Cebuano
+  caption delay fix (shorter Chirp chunk window) still needs a live re-test.
 - Code builds and all tests pass. Reconnect now uses exponential backoff (not a 1.2s loop).
 - Cloud/Offline switching: instant OS `offline` event for hard disconnects; the 20s cloud-health
   probe needs 2 consecutive failures (~40s) before pulling a working session offline, so one blip

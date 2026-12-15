@@ -609,14 +609,23 @@ export class ChurchAudioEngine {
       this.onStreamingSlice(pcm16.buffer as ArrayBuffer);
     }
 
-    // 3. Accumulate 16kHz samples and cut at natural speech pauses (2.2s min, 6.0s max). For online
-    //    Chirp languages (Cebuano/Bisaya), a forced 6s cut with no pause keeps ~0.6s of overlap so a
-    //    word split by the cut isn't lost; Deepgram and offline clips stay overlap-free.
+    // 3. Accumulate 16kHz samples and cut at natural speech pauses. Window is path-aware (see below):
+    //    1.8s-4.0s for the latency-sensitive online Chirp path, 2.2s-6.0s otherwise. For online Chirp
+    //    languages (Cebuano/Bisaya), a forced cut with no pause keeps ~0.6s of overlap so a word split
+    //    by the cut isn't lost; Deepgram and offline clips stay overlap-free.
     this.pcm16kChunks.push(downsampled16k);
     this.pcm16kSampleCount += downsampled16k.length;
 
-    const minSamples = Math.round(2.2 * TARGET_SAMPLE_RATE);
-    const maxSamples = Math.round(6.0 * TARGET_SAMPLE_RATE);
+    // Chirp (Cebuano/Bisaya + dialects) is a batch REST pipeline, so the chunk must buffer before it
+    // can be sent — the dominant source of the ~4-5s caption delay Abner saw in a live Cebuano test
+    // (2026-12-14). Now that that path's accuracy is acceptable, cut its buffer shorter (1.8s min /
+    // 4.0s max) to shave up to ~2s of latency; the ~0.6s overlap carried on a forced cut still keeps a
+    // word split by the cut from being lost. Offline Whisper (wants longer context) and the Deepgram
+    // REST fallback keep the original 2.2s / 6.0s window.
+    const isOffline = this.forceOffline || (typeof navigator !== 'undefined' && navigator.onLine === false);
+    const isChirpOnline = !isOffline && isChirpOnlyLanguage(this.sourceLanguageHint);
+    const minSamples = Math.round((isChirpOnline ? 1.8 : 2.2) * TARGET_SAMPLE_RATE);
+    const maxSamples = Math.round((isChirpOnline ? 4.0 : 6.0) * TARGET_SAMPLE_RATE);
 
     if (this.pcm16kSampleCount >= minSamples) {
       const merged = new Float32Array(this.pcm16kSampleCount);
@@ -628,8 +637,7 @@ export class ChurchAudioEngine {
 
       const cut = findSilenceCutIndex(merged, minSamples, maxSamples);
       if (cut !== null) {
-        const isOffline = this.forceOffline || (typeof navigator !== 'undefined' && navigator.onLine === false);
-        const overlapSamples = !isOffline && isChirpOnlyLanguage(this.sourceLanguageHint) ? FORCED_CUT_OVERLAP_SAMPLES : 0;
+        const overlapSamples = isChirpOnline ? FORCED_CUT_OVERLAP_SAMPLES : 0;
         const { emit: emitPart, remainder, carriedOverlap } = splitChunkAtCut(merged, cut, maxSamples, overlapSamples);
         this.pcm16kChunks = remainder.length ? [remainder] : [];
         this.pcm16kSampleCount = remainder.length;

@@ -108,8 +108,13 @@ team testing before any Play Store release. Remove that block before a Play Stor
   any that reference a removed/unsupported language, so it can never resume into a dead code.
 - Dialect codes verified against Google's supported-language list: the 5 unsupported Philippine
   regional languages were removed; the remaining 15 + Cebuano are all confirmed `chirp_2`.
-- **Not yet proven by a real test:** live Cebuano accuracy; real-speech accuracy of the 15 dialects;
-  offline-pack quality; battery/heat over a full service.
+- **Live Cebuano field test (2026-12-14, Abner):** translation WORKED — accuracy acceptable, no more
+  garble after the confidence-floor + book-name-bias + verse-substitution fixes. The remaining issue
+  was a **~4-5s caption delay** (the Chirp batch-REST pipeline buffering a chunk before it can send).
+  Addressed 2026-12-15 by shortening the online-Chirp chunk window to 1.8s/4.0s (see feature note
+  below). Re-test to confirm the delay is acceptable now.
+- **Still not proven by a real test:** real-speech accuracy of the other 14 dialects; offline-pack
+  quality; battery/heat over a full service.
 - `scripts/run-golden-benchmark.ts` (`npm run test:benchmark`) is a **placeholder** scaffold: it
   feeds ground truth back in, so it does not measure real recognition and is intentionally NOT a CI
   gate. Real accuracy needs a live field test. See the header comment in that file.
@@ -198,6 +203,11 @@ service-account auth (like Chirp). Only worth it if a client demands enterprise 
   Jeremias, Juan, Mateo, Salmo, Buhat, Pinadayag, ...), for every Chirp language. Operator glossary
   leads the list so it's never crowded out; phrase cap raised 100→300. Fixes the field-test failure
   where "Jeremias 29:11" and the quoted verse came back as garble.
+- **Path-aware chunk window (Cebuano latency)** — `churchAudioEngine.ts` now buffers the online
+  Chirp path in a shorter 1.8s-4.0s window (was 2.2s-6.0s), shaving up to ~2s off the Cebuano caption
+  delay a live test flagged. Offline Whisper (wants longer context) and the Deepgram REST fallback
+  keep 2.2s-6.0s. The ~0.6s forced-cut overlap still protects a word split across the cut. Tradeoff:
+  more/shorter Chirp chunks = a few more API calls; accuracy held in testing so the latency win wins.
 - **Scripture verse substitution** — when a verse reference is detected, the app fetches the canonical
   verse in the listener's language and attaches it to that segment (`scriptureVerse` on
   `TranslationSegment`), shown as a labeled 📖 block (`src/components/ScriptureVerseBlock.tsx`) and read

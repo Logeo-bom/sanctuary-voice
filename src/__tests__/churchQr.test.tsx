@@ -52,7 +52,7 @@ describe('relay serves only the current service', () => {
       const res = { statusCode: 200, body: undefined as unknown, status(c: number) { this.statusCode = c; return this; }, json(b: unknown) { this.body = b; return this; }, end() { return this; }, setHeader() {} };
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       await handler({ method: 'GET', query: { sessionId }, body: {} } as any, res as any);
-      expect(res.body).toEqual({ segments: [], cue: null, lyrics: null, active: false });
+      expect(res.body).toEqual({ segments: [], cue: null, lyrics: null, info: null, active: false });
     } finally {
       vi.useRealTimers();
     }

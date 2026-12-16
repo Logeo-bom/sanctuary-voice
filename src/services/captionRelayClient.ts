@@ -40,6 +40,16 @@ export interface RelayLyrics {
   at: number;
 }
 
+/** The church's welcome card and announcements (see api/caption-relay.ts). */
+export interface RelayChurchInfo {
+  lang: string;
+  welcome: string;
+  serviceTimes: string;
+  contact: string;
+  announcements: Array<{ title: string; body: string }>;
+  at: number;
+}
+
 export interface RelaySegment extends RelaySegmentPayload {
   id: string;
   timestamp: number;
@@ -130,6 +140,20 @@ export async function publishCaptionLyrics(
   }
 }
 
+/** Publishes (or removes, with null) the church's welcome card + announcements for visitors. */
+export async function publishChurchInfo(sessionId: string, info: Omit<RelayChurchInfo, 'at'> | null): Promise<boolean> {
+  try {
+    const res = await fetch(apiUrl(RELAY_ENDPOINT), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId, info }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 // After this many consecutive failed polls (~4.5s at POLL_INTERVAL_MS), the listener is told the
 // connection is lost. A threshold above 1 keeps a single transient hiccup from flashing a warning.
 const CONNECTION_FAILURE_THRESHOLD = 3;
@@ -141,6 +165,7 @@ export class CaptionListenerPoller {
   private onConnectionChange?: (connected: boolean) => void;
   private onCue?: (cue: RelayCue | null) => void;
   private onLyrics?: (lyrics: RelayLyrics | null) => void;
+  private onInfo?: (info: RelayChurchInfo | null) => void;
   private sinceTimestamp = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
   private consecutiveFailures = 0;
@@ -156,7 +181,9 @@ export class CaptionListenerPoller {
     // The operator's current cue (Worship / Prayer / Stand …), or null when none is set.
     onCue?: (cue: RelayCue | null) => void,
     // The worship verse being shown, or null.
-    onLyrics?: (lyrics: RelayLyrics | null) => void
+    onLyrics?: (lyrics: RelayLyrics | null) => void,
+    // The church's welcome card + announcements, or null.
+    onInfo?: (info: RelayChurchInfo | null) => void
   ) {
     this.sessionId = sessionId;
     this.onSegments = onSegments;
@@ -164,6 +191,7 @@ export class CaptionListenerPoller {
     this.onConnectionChange = onConnectionChange;
     this.onCue = onCue;
     this.onLyrics = onLyrics;
+    this.onInfo = onInfo;
   }
 
   start(): void {
@@ -209,6 +237,7 @@ export class CaptionListenerPoller {
       this.onActiveChange?.(Boolean(data.active));
       this.onCue?.(data.cue && typeof data.cue.kind === 'string' ? (data.cue as RelayCue) : null);
       this.onLyrics?.(data.lyrics && typeof data.lyrics.text === 'string' ? (data.lyrics as RelayLyrics) : null);
+      if ('info' in data) this.onInfo?.(data.info && typeof data.info.lang === 'string' ? (data.info as RelayChurchInfo) : null);
       const segments: RelaySegment[] = data.segments || [];
       if (segments.length > 0) {
         this.sinceTimestamp = segments[segments.length - 1].timestamp;

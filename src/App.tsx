@@ -22,6 +22,7 @@ import {
   BookOpen,
   ArrowLeft,
   ArrowRight,
+  Megaphone,
   Church,
   ArrowDown,
   Menu,
@@ -90,10 +91,13 @@ import {
   publishCaptionSegment,
   publishCaptionCue,
   publishCaptionLyrics,
+  publishChurchInfo,
   type CueKind,
 } from './services/captionRelayClient';
 import { OperatorCueBar } from './components/OperatorCueBar';
 import { ChurchQrModal } from './components/ChurchQrModal';
+import { ChurchInfoModal } from './components/ChurchInfoModal';
+import { emptyChurchInfo, hasChurchInfo, loadChurchInfo, saveChurchInfo, type ChurchInfo } from './utils/churchInfo';
 import { TalkModeView } from './components/TalkModeView';
 import { SongLibraryModal } from './components/SongLibraryModal';
 import { LyricsControlBar } from './components/LyricsControlBar';
@@ -543,6 +547,9 @@ export function App() {
   // automatically, so the printed code works every Sunday with no extra taps.
   const [churchChannel, setChurchChannel] = useState<ChurchChannel | null>(() => loadChurchChannel());
   const [isChurchQrOpen, setIsChurchQrOpen] = useState<boolean>(false);
+  // Welcome card + announcements for visitors on the church QR page (≡ → Welcome & announcements).
+  const [churchInfo, setChurchInfo] = useState<ChurchInfo | null>(() => loadChurchInfo());
+  const [isChurchInfoOpen, setIsChurchInfoOpen] = useState<boolean>(false);
   // Listen to a sermon vs. Talk with someone (null = not chosen yet → first-launch chooser).
   const [appMode, setAppMode] = useState<AppMode | null>(() => loadAppMode());
   // Talk mode: the two people's languages (1 = bottom/"me", 2 = top/across the table).
@@ -1376,6 +1383,15 @@ export function App() {
     }
     if (!isListening) void toggleLiveMicrophone();
   };
+
+  // Re-send the church's welcome card when the app opens (or the church QR changes), so it stays up
+  // for visitors all week and survives a missed save.
+  const churchChannelId = churchChannel?.id ?? null;
+  useEffect(() => {
+    if (!churchChannelId) return;
+    const info = loadChurchInfo();
+    if (info && hasChurchInfo(info)) void publishChurchInfo(churchChannelId, info);
+  }, [churchChannelId]);
 
   // --- Worship lyrics ------------------------------------------------------------------------
   const liveSong = liveLyrics ? songs.find((s) => s.id === liveLyrics.songId) ?? null : null;
@@ -4276,6 +4292,24 @@ export function App() {
                 </span>
               </span>
             </button>
+            <button
+              type="button"
+              onClick={() => {
+                setIsChurchInfoOpen(true);
+                setIsMenuOpen(false);
+              }}
+              className="w-full text-left px-3 py-2.5 rounded-xl border border-amber-400/30 bg-amber-400/10 hover:bg-amber-400/15 flex items-start gap-2.5 cursor-pointer"
+            >
+              <Megaphone className="w-4 h-4 text-amber-300 mt-0.5 shrink-0" />
+              <span>
+                <span className="block text-xs font-semibold text-slate-100">
+                  Welcome &amp; announcements{hasChurchInfo(churchInfo) ? ' ✓' : ''}
+                </span>
+                <span className="block text-[10px] text-slate-400 mt-0.5">
+                  What visitors see when they tap &quot;I&apos;m new here&quot; — in their own language.
+                </span>
+              </span>
+            </button>
             <div className="rounded-xl border border-slate-800 bg-slate-950/60 overflow-hidden">
                   <button
                     type="button"
@@ -4487,6 +4521,25 @@ export function App() {
               setIsSongLibraryOpen(false);
             }}
             onClose={() => setIsSongLibraryOpen(false)}
+          />
+        )}
+
+        {isChurchInfoOpen && (
+          <ChurchInfoModal
+            info={churchInfo ?? emptyChurchInfo(speaker1SourceLang !== 'auto' ? speaker1SourceLang : 'en')}
+            languages={SUPPORTED_LANGUAGES}
+            hasChurchQr={!!churchChannel}
+            onSave={async (info) => {
+              setChurchInfo(info);
+              saveChurchInfo(info);
+              if (!churchChannel) return true;
+              return publishChurchInfo(churchChannel.id, hasChurchInfo(info) ? info : null);
+            }}
+            onOpenChurchQr={() => {
+              setIsChurchInfoOpen(false);
+              setIsChurchQrOpen(true);
+            }}
+            onClose={() => setIsChurchInfoOpen(false)}
           />
         )}
 

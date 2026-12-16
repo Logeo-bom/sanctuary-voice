@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowDown, Headphones, Moon, Play, Sun, Type, Volume2, WifiOff, X } from 'lucide-react';
-import { CaptionListenerPoller, type RelayCue, type RelayLyrics, type RelaySegment } from '../services/captionRelayClient';
+import { ArrowDown, Headphones, Info, Moon, Play, Sun, Type, Volume2, WifiOff, X } from 'lucide-react';
+import {
+  CaptionListenerPoller,
+  type RelayChurchInfo,
+  type RelayCue,
+  type RelayLyrics,
+  type RelaySegment,
+} from '../services/captionRelayClient';
+import { ChurchInfoSheet } from './ChurchInfoSheet';
+import { hasChurchInfo } from '../utils/churchInfo';
 import { LyricsCard } from './LyricsCard';
 import {
   CUE_META,
@@ -49,6 +57,8 @@ export function ListenerCaptionView({ sessionId, defaultLangCode, churchName, tr
   const [texts, setTexts] = useState<Record<string, string>>({});
   const [cue, setCue] = useState<RelayCue | null>(null);
   const [lyrics, setLyrics] = useState<RelayLyrics | null>(null);
+  const [churchInfo, setChurchInfo] = useState<RelayChurchInfo | null>(null);
+  const [showInfo, setShowInfo] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [isActive, setIsActive] = useState(true);
   const [isConnected, setIsConnected] = useState(true);
@@ -93,7 +103,8 @@ export function ListenerCaptionView({ sessionId, defaultLangCode, churchName, tr
       setIsActive,
       setIsConnected,
       setCue,
-      setLyrics
+      setLyrics,
+      setChurchInfo
     );
     poller.start();
     return () => poller.stop();
@@ -247,9 +258,21 @@ export function ListenerCaptionView({ sessionId, defaultLangCode, churchName, tr
 
   // ---------------------------------------------------------------------------------------------
   // Join screen: three choices, test the earphones, Start.
+  const infoSheet =
+    showInfo && churchInfo ? (
+      <ChurchInfoSheet
+        info={churchInfo}
+        lang={settings.lang}
+        translator={listenerTranslator}
+        churchName={churchName}
+        onClose={() => setShowInfo(false)}
+      />
+    ) : null;
+
   if (!joined) {
     return (
       <div className="min-h-screen bg-slate-950 text-white flex flex-col">
+        {infoSheet}
         <div className="px-4 py-3 border-b border-slate-900 flex items-center justify-between">
           <div className="text-sm font-bold text-sky-400 truncate min-w-0">{churchName || 'Sanctuary Voice · Live translation'}</div>
           {connectionNote}
@@ -260,6 +283,16 @@ export function ListenerCaptionView({ sessionId, defaultLangCode, churchName, tr
             <p className="text-sm text-slate-400 mt-1">
               Follow the service in your language. The church&apos;s phone listens — yours just receives.
             </p>
+            {hasChurchInfo(churchInfo) && (
+              <button
+                type="button"
+                onClick={() => setShowInfo(true)}
+                className="mt-3 px-3.5 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-200 text-sm font-semibold cursor-pointer"
+              >
+                👋 I&apos;m new here
+                {churchInfo && churchInfo.announcements.length > 0 ? ` · ${churchInfo.announcements.length} announcements` : ''}
+              </button>
+            )}
           </div>
           <div>
             <label className="block text-xs font-semibold text-sky-400 mb-1.5">I want it in</label>
@@ -311,10 +344,21 @@ export function ListenerCaptionView({ sessionId, defaultLangCode, churchName, tr
   const lang = settings.lang;
   return (
     <div className={`h-screen flex flex-col ${dim ? 'bg-black text-slate-300' : 'bg-slate-950 text-white'}`}>
+      {infoSheet}
       <div className={`px-4 py-2.5 border-b flex items-center justify-between gap-2 ${dim ? 'border-slate-900' : 'border-slate-800'}`}>
         <div className="text-sm font-bold text-sky-400/90 truncate">{churchName || 'Live translation'}</div>
         <div className="flex items-center gap-3">
           {connectionNote}
+          {hasChurchInfo(churchInfo) && (
+            <button
+              type="button"
+              onClick={() => setShowInfo(true)}
+              aria-label="Welcome and announcements"
+              className="p-1.5 rounded-lg bg-slate-900 border border-slate-800 text-emerald-300 cursor-pointer"
+            >
+              <Info className="w-4 h-4" />
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setShowOptions((v) => !v)}

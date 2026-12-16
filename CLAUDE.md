@@ -63,7 +63,7 @@ budget alert on the project meanwhile.
 ```bash
 npm run dev            # local dev server
 npm run build          # tsc -b && vite build (type-check + production build)
-npm test               # vitest run (48 files, 346 tests at last count)
+npm test               # vitest run (49 files, 351 tests at last count)
 npm run lint           # oxlint (warnings only; keep it error-free)
 npm run android:sync   # build web + copy into the Android project
 ```
@@ -192,6 +192,29 @@ reliable across serverless instances — strongly recommended before using the Q
     "to help you understand, not to sing" — with the original underneath to sing along. Lyrics are never
     spoken by the earphone voice. Copyright: the editor reminds churches to show lyrics under their
     licence (e.g. CCLI).
+  - **CCLI — Phase 2 plan (researched 2026-12-16).** The original idea (become a SongSelect API
+    partner so lyrics load automatically from a church's CCLI account) is **not available**: CCLI's
+    own SongSelect Partner API docs say the partner program is retired and no new API partners are
+    accepted (existing partners like ProPresenter/Planning Center keep access). Licence position: the
+    CCLI Church Copyright License lets a licensed church translate an authorized song's lyrics into
+    another language for worship use **where no published translation exists**; altering lyrics is
+    not allowed — so today's design (church pastes licensed lyrics; church translation or a clearly
+    labelled machine translation, worship use only) fits. Not legal advice; each church confirms its
+    own licence. **Phase 2 (no API needed):** (1) CCLI song number + copyright line per song, shown
+    under the lyrics; (2) import a SongSelect lyrics download file instead of copy/paste; (3) a
+    song-usage report to help the church's CCLI copy reporting; (4) an official CCLI partnership only
+    via a direct business conversation (company decision). Phase 1 = keep lyrics as built.
+  - **Welcome & announcements / "I'm new here"** (2026-12-16): ≡ → Share live captions → Welcome &
+    announcements (`src/components/ChurchInfoModal.tsx`, `src/utils/churchInfo.ts`; localStorage
+    `sanctuary_voice_church_info_v1`) — written once in any language: welcome note, service times, who
+    to talk to, up to 12 announcements. Published to the church QR channel as relay field `info`
+    (`sanitizeChurchInfo`), which lives **30 days** (`INFO_TTL_SECONDS`, separate from the 4 h caption
+    window) so a visitor scanning midweek still sees it; the app re-publishes it on every open. Visitors
+    get a "👋 I'm new here · N announcements" button on the join screen and an ⓘ button while listening
+    (`ChurchInfoSheet`, hook `useTranslatedInfo`) — everything machine-translated into their language,
+    labelled. The editor warns it's public (no private numbers/addresses). **Known gap:** the listener
+    page's own labels/buttons ("I want it in", "Start", "Service times"…) are still English only —
+    translating the page chrome is the next listener improvement.
   - **Caption relay storage (`api/caption-relay.ts`) — ACTION NEEDED for real use:** in-memory on a
     serverless function only works when the operator and listeners hit the same warm instance, so
     listeners can randomly see nothing. The relay now uses **Upstash Redis** automatically when

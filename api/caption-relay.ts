@@ -46,6 +46,25 @@ export interface RelayLyrics {
   at: number;
 }
 
+/**
+ * The church's welcome card and announcements, shown to visitors on the QR page in their own
+ * language. Unlike captions this isn't tied to a service: it stays up all week (a visitor may scan
+ * the church QR on a Wednesday), so it lives for INFO_TTL_SECONDS.
+ */
+export interface RelayAnnouncement {
+  title: string;
+  body: string;
+}
+export interface RelayChurchInfo {
+  lang: string;
+  welcome: string;
+  serviceTimes: string;
+  contact: string;
+  announcements: RelayAnnouncement[];
+  at: number;
+}
+export const INFO_TTL_SECONDS = 30 * 24 * 60 * 60;
+
 export const MAX_SEGMENTS_PER_SESSION = 40;
 // A permanent church QR reuses one session id every week. Only serve what was said recently, so a
 // visitor scanning it on Wednesday (or at the next service) never sees last Sunday's sermon.
@@ -57,6 +76,8 @@ export interface RelayStore {
   append(sessionId: string, segment: RelaySegment): Promise<number>;
   setCue(sessionId: string, cue: RelayCue | null): Promise<void>;
   setLyrics(sessionId: string, lyrics: RelayLyrics | null): Promise<void>;
+  setInfo(sessionId: string, info: RelayChurchInfo | null): Promise<void>;
+  getInfo(sessionId: string): Promise<RelayChurchInfo | null>;
   read(
     sessionId: string
   ): Promise<{ segments: RelaySegment[]; cue: RelayCue | null; lyrics: RelayLyrics | null; active: boolean }>;
@@ -70,6 +91,8 @@ interface MemorySession {
   updatedAt: number;
 }
 const memorySessions = new Map<string, MemorySession>();
+// Church info outlives a service, so it's kept apart from the 6-hour session pruning.
+const memoryInfo = new Map<string, RelayChurchInfo>();
 
 export const memoryStore: RelayStore = {
   async append(sessionId, segment) {
@@ -87,6 +110,13 @@ export const memoryStore: RelayStore = {
     s.cue = cue;
     s.updatedAt = Date.now();
     memorySessions.set(sessionId, s);
+  },
+  async setInfo(sessionId, info) {
+    if (info) memoryInfo.set(sessionId, info);
+    else memoryInfo.delete(sessionId);
+  },
+  async getInfo(sessionId) {
+    return memoryInfo.get(sessionId) ?? null;
   },
   async setLyrics(sessionId, lyrics) {
     prune();
@@ -125,6 +155,7 @@ export function upstashStore(baseUrl: string, token: string, fetchImpl: typeof f
   const segKey = (id: string) => `relay:${id}:segments`;
   const cueKey = (id: string) => `relay:${id}:cue`;
   const lyricsKey = (id: string) => `relay:${id}:lyrics`;
+  const infoKey = (id: string) => `relay:${id}:info`;
 
   return {
     async append(sessionId, segment) {
@@ -146,6 +177,19 @@ export function upstashStore(baseUrl: string, token: string, fetchImpl: typeof f
             ]
           : [['SET', cueKey(sessionId), 'null', 'EX', SESSION_TTL_SECONDS]]
       );
+    },
+    async setInfo(sessionId, info) {
+      await pipeline(
+        info ? [['SET', infoKey(sessionId), JSON.stringify(info), 'EX', INFO_TTL_SECONDS]] : [['DEL', infoKey(sessionId)]]
+      );
+    },
+    async getInfo(sessionId) {
+      const out = await pipeline([['GET', infoKey(sessionId)]]);
+      try {
+        return typeof out[0]?.result === 'string' ? (JSON.parse(out[0].result as string) as RelayChurchInfo) : null;
+      } catch {
+        return null;
+      }
     },
     async setLyrics(sessionId, lyrics) {
       await pipeline([['SET', lyricsKey(sessionId), JSON.stringify(lyrics), 'EX', SESSION_TTL_SECONDS]]);
@@ -191,6 +235,29 @@ export function resolveStore(env: Record<string, string | undefined> = process.e
 
 const cleanCode = (code: unknown): string | undefined =>
   typeof code === 'string' && CODE_RE.test(code) ? code : undefined;
+
+/** Validates and caps the church's welcome card + announcements (shown to the public). */
+export function sanitizeChurchInfo(raw: Partial<RelayChurchInfo> | undefined): RelayChurchInfo | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const lang = cleanCode(raw.lang);
+  if (!lang) return null;
+  const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+  const announcements: RelayAnnouncement[] = Array.isArray(raw.announcements)
+    ? raw.announcements
+        .slice(0, 12)
+        .map((a) => ({ title: str(a?.title, 120), body: str(a?.body, 1500) }))
+        .filter((a) => a.title || a.body)
+    : [];
+  const info = {
+    lang,
+    welcome: str(raw.welcome, 1500),
+    serviceTimes: str(raw.serviceTimes, 500),
+    contact: str(raw.contact, 500),
+    announcements,
+    at: Date.now(),
+  };
+  return info.welcome || info.serviceTimes || info.contact || announcements.length ? info : null;
+}
 
 /** Validates and caps operator lyrics (they're shown to the public). */
 export function sanitizeLyrics(raw: Partial<RelayLyrics> | undefined): RelayLyrics | null {
@@ -243,6 +310,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(200).json({ ok: true });
       }
 
+      // Church welcome card + announcements (or removing them with info: null).
+      if (req.body && 'info' in req.body) {
+        if (req.body.info === null) {
+          await store.setInfo(sessionId, null);
+          return res.status(200).json({ ok: true });
+        }
+        const info = sanitizeChurchInfo(req.body.info as Partial<RelayChurchInfo>);
+        if (!info) return res.status(400).json({ error: 'Invalid church info' });
+        await store.setInfo(sessionId, info);
+        return res.status(200).json({ ok: true });
+      }
+
       // Operator worship lyrics (or clearing them with lyrics: null).
       if (req.body && 'lyrics' in req.body) {
         const raw = req.body.lyrics as Partial<RelayLyrics> | null;
@@ -278,7 +357,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (req.method === 'GET') {
       const since = Number(req.query?.since || 0);
-      const { segments, cue, lyrics, active } = await store.read(sessionId);
+      const [{ segments, cue, lyrics, active }, info] = await Promise.all([
+        store.read(sessionId),
+        store.getInfo(sessionId),
+      ]);
       const cutoff = Date.now() - SERVICE_WINDOW_MS;
       const recent = segments.filter((s) => s.timestamp > cutoff);
       const recentCue = cue && cue.at > cutoff ? cue : null;
@@ -287,6 +369,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         segments: since > 0 ? recent.filter((s) => s.timestamp > since) : recent,
         cue: recentCue,
         lyrics: recentLyrics,
+        info,
         // A channel that exists but has been quiet for hours is "waiting for the service", not live.
         active: active && (recent.length > 0 || recentCue !== null || recentLyrics !== null),
       });

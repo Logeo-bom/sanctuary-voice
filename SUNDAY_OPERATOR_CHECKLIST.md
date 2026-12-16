@@ -19,6 +19,10 @@ almost everything are **restart the app** and letting it fall back to **Offline 
 - [ ] **Once only:** ≡ → **Church QR — same every week** → enter the church name → **Create church
       QR** → download / print it for the door, bulletin or screen. From then on, sharing to visitors'
       phones starts by itself every Sunday on this phone — nothing to tap.
+- [ ] **Once a week (or when things change):** ≡ → **Welcome & announcements** → update the welcome
+      note, service times, who to talk to and this week's announcements → **Save & show to visitors**.
+      Visitors see it in their own language via "👋 I'm new here", all week long. Keep it bulletin-safe
+      (it's public).
 
 ## 15 minutes before the service
 

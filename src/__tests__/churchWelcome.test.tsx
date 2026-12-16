@@ -68,7 +68,7 @@ describe('visitor: I’m new here', () => {
     await act(async () => {
       render(<ListenerCaptionView sessionId="church_abcdefghij1234" defaultLangCode="es" churchName="Bethel" translator={translator} />);
     });
-    const btn = await screen.findByRole('button', { name: /I'm new here · 1 announcements/ });
+    const btn = await screen.findByRole('button', { name: /Soy nuevo aquí · 1 anuncios/ });
     await act(async () => {
       fireEvent.click(btn);
     });
@@ -76,7 +76,8 @@ describe('visitor: I’m new here', () => {
     expect(screen.getByText('ES:Sunday 9 AM')).toBeInTheDocument();
     expect(screen.getByText('ES:Ask a greeter at the door.')).toBeInTheDocument();
     expect(screen.getByText('ES:Youth night')).toBeInTheDocument();
-    expect(screen.getByText('Machine translation — it may contain mistakes.')).toBeInTheDocument();
+    expect(screen.getByText('Traducción automática: puede contener errores.')).toBeInTheDocument();
+    expect(screen.getByText('Horarios')).toBeInTheDocument();
   });
 });
 

@@ -19,6 +19,11 @@ interface LanguagePickerProps {
   /** Which edge of the trigger the list lines up with (keeps it on screen in a 2-column row). */
   align?: 'left' | 'right';
   triggerClassName?: string;
+  /** Visitor page: show the chosen language in its own name ("Español"), and translated hints. */
+  showNativeName?: boolean;
+  searchPlaceholder?: string;
+  /** Called with the typed query, e.g. q => `No language matches “${q}”.` */
+  noMatchText?: (query: string) => string;
 }
 
 interface PickerItem {
@@ -76,6 +81,9 @@ export const LanguagePicker: React.FC<LanguagePickerProps> = ({
   extraOptions = [],
   align = 'left',
   triggerClassName = '',
+  showNativeName = false,
+  searchPlaceholder = 'Type a language…',
+  noMatchText = (q: string) => `No language matches “${q}”.`,
 }) => {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -105,6 +113,7 @@ export const LanguagePicker: React.FC<LanguagePickerProps> = ({
 
   const results = useMemo(() => filterPickerItems(items, query), [items, query]);
   const selected = items.find((i) => i.code === value);
+  const selectedName = selected ? (showNativeName && selected.nativeName ? selected.nativeName : selected.label) : value;
 
   const close = () => {
     setOpen(false);
@@ -163,13 +172,13 @@ export const LanguagePicker: React.FC<LanguagePickerProps> = ({
         type="button"
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-label={`${label}: ${selected ? selected.label : value}`}
+        aria-label={`${label}: ${selected ? selectedName : value}`}
         onClick={() => (open ? close() : setOpen(true))}
         className={`w-full flex items-center justify-between gap-1.5 bg-slate-900 border rounded-xl px-2.5 py-1.5 text-xs font-semibold text-white text-left cursor-pointer focus:outline-none ${triggerClassName}`}
       >
         <span className="truncate">
           {selected?.flag ? `${selected.flag} ` : ''}
-          {selected ? selected.label : value}
+          {selected ? selectedName : value}
         </span>
         <ChevronDown className={`w-3.5 h-3.5 shrink-0 text-slate-400 transition ${open ? 'rotate-180' : ''}`} />
       </button>
@@ -192,7 +201,7 @@ export const LanguagePicker: React.FC<LanguagePickerProps> = ({
               autoComplete="off"
               autoCorrect="off"
               spellCheck={false}
-              placeholder="Type a language…"
+              placeholder={searchPlaceholder}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={onKeyDown}
@@ -201,7 +210,7 @@ export const LanguagePicker: React.FC<LanguagePickerProps> = ({
           </div>
           <ul ref={listRef} id={listId} role="listbox" aria-label={label} className="max-h-[min(18rem,55vh)] overflow-y-auto py-1">
             {results.length === 0 && (
-              <li className="px-3 py-3 text-[11px] text-slate-400">No language matches “{query}”.</li>
+              <li className="px-3 py-3 text-[11px] text-slate-400">{noMatchText(query)}</li>
             )}
             {results.map((item, index) => {
               const isSelected = item.code === value;

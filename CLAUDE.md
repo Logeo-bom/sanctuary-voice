@@ -63,7 +63,7 @@ budget alert on the project meanwhile.
 ```bash
 npm run dev            # local dev server
 npm run build          # tsc -b && vite build (type-check + production build)
-npm test               # vitest run (49 files, 351 tests at last count)
+npm test               # vitest run (50 files, 357 tests at last count)
 npm run lint           # oxlint (warnings only; keep it error-free)
 npm run android:sync   # build web + copy into the Android project
 ```
@@ -212,9 +212,16 @@ reliable across serverless instances — strongly recommended before using the Q
     window) so a visitor scanning midweek still sees it; the app re-publishes it on every open. Visitors
     get a "👋 I'm new here · N announcements" button on the join screen and an ⓘ button while listening
     (`ChurchInfoSheet`, hook `useTranslatedInfo`) — everything machine-translated into their language,
-    labelled. The editor warns it's public (no private numbers/addresses). **Known gap:** the listener
-    page's own labels/buttons ("I want it in", "Start", "Service times"…) are still English only —
-    translating the page chrome is the next listener improvement.
+    labelled. The editor warns it's public (no private numbers/addresses).
+  - **Listener page speaks the visitor's language (2026-12-16):** every button, heading and cue on the
+    QR page follows "I want it in" (`src/i18n/listenerStrings.ts`, hook `src/i18n/useListenerStrings.ts`).
+    Cebuano, Tagalog/Filipino, Spanish, Korean and Chinese are hand-written into the app (instant, work
+    offline); any other language machine-translates the English labels once via `/api/translate`
+    (batches of 8, a label that loses a `{placeholder}` is dropped back to English) and caches them on
+    the phone (`sanctuary_voice_ui_strings_v1_<lang>`). Arabic/Hebrew/Persian/Urdu flip the page
+    right-to-left. The language list shows each language in its own name. Operator app stays English.
+    To add a hand-written language: add its block to `BUILT_IN_LISTENER_STRINGS` (a test checks every
+    key and placeholder).
   - **Caption relay storage (`api/caption-relay.ts`) — ACTION NEEDED for real use:** in-memory on a
     serverless function only works when the operator and listeners hit the same warm instance, so
     listeners can randomly see nothing. The relay now uses **Upstash Redis** automatically when

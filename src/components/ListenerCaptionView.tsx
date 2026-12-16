@@ -13,7 +13,6 @@ import { LyricsCard } from './LyricsCard';
 import {
   CUE_META,
   ListenerTranslator,
-  TEST_VOICE_SENTENCE,
   isCueVisible,
 } from '../services/listenerTranslation';
 import { EarphoneSpeechEngine } from '../services/earphoneSpeechEngine';
@@ -27,7 +26,8 @@ import {
   saveListenerSettings,
   type ListenerSettings,
 } from '../utils/listenerSettings';
-import { useCueLabel } from '../utils/useCueLabel';
+import { useListenerStrings } from '../i18n/useListenerStrings';
+import type { ListenerStringKey } from '../i18n/listenerStrings';
 
 interface ListenerCaptionViewProps {
   sessionId: string;
@@ -117,7 +117,19 @@ export function ListenerCaptionView({ sessionId, defaultLangCode, churchName, tr
   }, []);
 
   // Cue label in the listener's language.
-  const cueLabel = useCueLabel(cue, settings.lang, listenerTranslator);
+  // The page's own words (buttons, headings) in the listener's language.
+  const { t, dir } = useListenerStrings(settings.lang, listenerTranslator);
+  const cueLabel = cue ? t(`cue_${cue.kind}` as ListenerStringKey) : '';
+  const modeLabels = {
+    group: t('howGroup'),
+    text: t('text'),
+    audio: t('audio'),
+    both: t('both'),
+    textHint: t('textHint'),
+    audioHint: t('audioHint'),
+    bothHint: t('bothHint'),
+  };
+  const pickerText = { searchPlaceholder: t('searchLanguage'), noMatchText: (q: string) => t('noLanguageMatch', { q }) };
 
   // A language change: don't read the backlog out loud again, just re-translate it for the screen.
   useEffect(() => {
@@ -217,7 +229,7 @@ export function ListenerCaptionView({ sessionId, defaultLangCode, churchName, tr
     const engine = ensureEngine();
     engine.unlockAudio();
     setTesting(true);
-    const sentence = await translatorRef.current.phrase(TEST_VOICE_SENTENCE, settings.lang);
+    const sentence = t('testVoiceSentence');
     engine.speakTranslation(sentence, settings.lang, true, undefined, () => setTesting(false));
     window.setTimeout(() => setTesting(false), 8000);
   };
@@ -240,19 +252,19 @@ export function ListenerCaptionView({ sessionId, defaultLangCode, churchName, tr
   ) : null;
 
   const connectionNote = !isConnected ? (
-    <div className="flex items-center gap-1 text-xs text-rose-400 shrink-0" title="Check your phone's internet">
+    <div className="flex items-center gap-1 text-xs text-rose-400 shrink-0" title={t('reconnecting')}>
       <WifiOff size={14} />
-      <span>Reconnecting…</span>
+      <span>{t('reconnecting')}</span>
     </div>
   ) : !isActive ? (
-    <div className="flex items-center gap-1 text-xs text-amber-400 shrink-0" title="The service hasn't started yet. This page will update by itself.">
+    <div className="flex items-center gap-1 text-xs text-amber-400 shrink-0" title={t('notStartedHint')}>
       <WifiOff size={14} />
-      <span>Not started yet</span>
+      <span>{t('notStarted')}</span>
     </div>
   ) : (
     <div className="flex items-center gap-1.5 text-xs text-emerald-400">
       <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-      <span>Live</span>
+      <span>{t('live')}</span>
     </div>
   );
 
@@ -266,22 +278,24 @@ export function ListenerCaptionView({ sessionId, defaultLangCode, churchName, tr
         translator={listenerTranslator}
         churchName={churchName}
         onClose={() => setShowInfo(false)}
+        t={t}
+        dir={dir}
       />
     ) : null;
 
   if (!joined) {
     return (
-      <div className="min-h-screen bg-slate-950 text-white flex flex-col">
+      <div className="min-h-screen bg-slate-950 text-white flex flex-col" dir={dir} lang={settings.lang}>
         {infoSheet}
         <div className="px-4 py-3 border-b border-slate-900 flex items-center justify-between">
-          <div className="text-sm font-bold text-sky-400 truncate min-w-0">{churchName || 'Sanctuary Voice · Live translation'}</div>
+          <div className="text-sm font-bold text-sky-400 truncate min-w-0">{churchName || `Sanctuary Voice · ${t('liveTranslation')}`}</div>
           {connectionNote}
         </div>
         <div className="flex-1 flex flex-col justify-center px-5 py-6 gap-5 max-w-md w-full mx-auto">
           <div>
-            <h1 className="text-2xl font-bold">{churchName ? `Welcome to ${churchName} 👋` : 'Welcome 👋'}</h1>
+            <h1 className="text-2xl font-bold">{churchName ? t('welcomeTo', { church: churchName }) : t('welcome')}</h1>
             <p className="text-sm text-slate-400 mt-1">
-              Follow the service in your language. The church&apos;s phone listens — yours just receives.
+              {t('intro')}
             </p>
             {hasChurchInfo(churchInfo) && (
               <button
@@ -289,30 +303,34 @@ export function ListenerCaptionView({ sessionId, defaultLangCode, churchName, tr
                 onClick={() => setShowInfo(true)}
                 className="mt-3 px-3.5 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-200 text-sm font-semibold cursor-pointer"
               >
-                👋 I&apos;m new here
-                {churchInfo && churchInfo.announcements.length > 0 ? ` · ${churchInfo.announcements.length} announcements` : ''}
+                {t('newHere')}
+                {churchInfo && churchInfo.announcements.length > 0
+                  ? ` · ${t('announcementsCount', { n: churchInfo.announcements.length })}`
+                  : ''}
               </button>
             )}
           </div>
           <div>
-            <label className="block text-xs font-semibold text-sky-400 mb-1.5">I want it in</label>
+            <label className="block text-xs font-semibold text-sky-400 mb-1.5">{t('iWantItIn')}</label>
             <LanguagePicker
-              label="I want it in"
+              label={t('iWantItIn')}
               value={settings.lang}
               languages={SUPPORTED_LANGUAGES}
               onChange={(lang) => updateSettings({ lang })}
               triggerClassName="border-sky-500/40 focus:border-sky-400"
+              showNativeName
+              {...pickerText}
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-400 mb-1.5">How</label>
-            <OutputModeSelector value={settings.mode} onChange={(mode) => updateSettings({ mode })} />
+            <label className="block text-xs font-semibold text-slate-400 mb-1.5">{t('how')}</label>
+            <OutputModeSelector value={settings.mode} onChange={(mode) => updateSettings({ mode })} labels={modeLabels} />
           </div>
           {settings.mode !== 'text' && (
             <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-900 border border-slate-800 px-3 py-2.5">
               <span className="text-xs text-slate-300 flex items-center gap-2">
                 <Headphones className="w-4 h-4 text-sky-400 shrink-0" />
-                Put your earphones in, then test the voice.
+                {t('earphonesTest')}
               </span>
               <button
                 type="button"
@@ -320,7 +338,7 @@ export function ListenerCaptionView({ sessionId, defaultLangCode, churchName, tr
                 disabled={testing}
                 className="shrink-0 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-60"
               >
-                <Volume2 className="w-3.5 h-3.5" /> {testing ? 'Playing…' : 'Test voice'}
+                <Volume2 className="w-3.5 h-3.5" /> {testing ? t('playing') : t('testVoice')}
               </button>
             </div>
           )}
@@ -329,10 +347,10 @@ export function ListenerCaptionView({ sessionId, defaultLangCode, churchName, tr
             onClick={start}
             className="h-14 rounded-2xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-lg font-bold flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-sky-500/20"
           >
-            <Play className="w-5 h-5" /> Start
+            <Play className="w-5 h-5" /> {t('start')}
           </button>
           <p className="text-[11px] text-slate-500 text-center">
-            Your choices are remembered on this phone for next time. Machine translation — it may contain mistakes.
+            {t('remembered')}
           </p>
         </div>
       </div>
@@ -343,17 +361,21 @@ export function ListenerCaptionView({ sessionId, defaultLangCode, churchName, tr
   // Live view.
   const lang = settings.lang;
   return (
-    <div className={`h-screen flex flex-col ${dim ? 'bg-black text-slate-300' : 'bg-slate-950 text-white'}`}>
+    <div
+      className={`h-screen flex flex-col ${dim ? 'bg-black text-slate-300' : 'bg-slate-950 text-white'}`}
+      dir={dir}
+      lang={settings.lang}
+    >
       {infoSheet}
       <div className={`px-4 py-2.5 border-b flex items-center justify-between gap-2 ${dim ? 'border-slate-900' : 'border-slate-800'}`}>
-        <div className="text-sm font-bold text-sky-400/90 truncate">{churchName || 'Live translation'}</div>
+        <div className="text-sm font-bold text-sky-400/90 truncate">{churchName || t('liveTranslation')}</div>
         <div className="flex items-center gap-3">
           {connectionNote}
           {hasChurchInfo(churchInfo) && (
             <button
               type="button"
               onClick={() => setShowInfo(true)}
-              aria-label="Welcome and announcements"
+              aria-label={t('welcomeAndAnnouncements')}
               className="p-1.5 rounded-lg bg-slate-900 border border-slate-800 text-emerald-300 cursor-pointer"
             >
               <Info className="w-4 h-4" />
@@ -362,7 +384,7 @@ export function ListenerCaptionView({ sessionId, defaultLangCode, churchName, tr
           <button
             type="button"
             onClick={() => setShowOptions((v) => !v)}
-            aria-label="Display and sound options"
+            aria-label={t('options')}
             aria-expanded={showOptions}
             className="p-1.5 rounded-lg bg-slate-900 border border-slate-800 text-slate-300 cursor-pointer"
           >
@@ -373,17 +395,19 @@ export function ListenerCaptionView({ sessionId, defaultLangCode, churchName, tr
 
       <div className={`px-4 py-2 space-y-2 border-b ${dim ? 'border-slate-900' : 'border-slate-800'}`}>
         <LanguagePicker
-          label="I want it in"
+          label={t('iWantItIn')}
           value={lang}
           languages={SUPPORTED_LANGUAGES}
           onChange={(l) => updateSettings({ lang: l })}
           triggerClassName="border-slate-800 focus:border-sky-400"
+          showNativeName
+          {...pickerText}
         />
-        <OutputModeSelector value={settings.mode} onChange={(mode) => updateSettings({ mode })} />
+        <OutputModeSelector value={settings.mode} onChange={(mode) => updateSettings({ mode })} labels={modeLabels} />
         {showOptions && (
           <div className="rounded-xl bg-slate-900 border border-slate-800 p-3 space-y-3 text-xs">
             <div className="flex items-center justify-between gap-2">
-              <span>Text size</span>
+              <span>{t('textSize')}</span>
               <div className="flex gap-1">
                 {(['normal', 'large', 'xl'] as const).map((sz) => (
                   <button
@@ -404,16 +428,16 @@ export function ListenerCaptionView({ sessionId, defaultLangCode, churchName, tr
               onClick={() => updateSettings({ dim: !dim })}
               className="w-full flex items-center justify-between gap-2 cursor-pointer"
             >
-              <span>Dim screen (discreet in church)</span>
+              <span>{t('dimScreen')}</span>
               <span className="flex items-center gap-1 font-semibold text-sky-300">
-                {dim ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />} {dim ? 'On' : 'Off'}
+                {dim ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />} {dim ? t('on') : t('off')}
               </span>
             </button>
             {settings.mode !== 'text' && (
               <label className="block">
                 <span className="flex items-center justify-between">
-                  <span>Voice volume</span>
-                  <span className="text-slate-400">Lower it to still hear the room</span>
+                  <span>{t('voiceVolume')}</span>
+                  <span className="text-slate-400">{t('volumeHint')}</span>
                 </span>
                 <input
                   type="range"
@@ -423,7 +447,7 @@ export function ListenerCaptionView({ sessionId, defaultLangCode, churchName, tr
                   value={settings.volume}
                   onChange={(e) => updateSettings({ volume: Number(e.target.value) })}
                   className="w-full accent-sky-400 mt-1 cursor-pointer"
-                  aria-label="Voice volume"
+                  aria-label={t('voiceVolume')}
                 />
               </label>
             )}
@@ -435,7 +459,13 @@ export function ListenerCaptionView({ sessionId, defaultLangCode, churchName, tr
 
       {lyrics && (
         <div className="mx-4 mt-3 max-h-[45vh] overflow-y-auto">
-          <LyricsCard lyrics={lyrics} lang={settings.lang} translator={listenerTranslator} dim={dim} />
+          <LyricsCard
+            lyrics={lyrics}
+            lang={settings.lang}
+            translator={listenerTranslator}
+            dim={dim}
+            labels={{ worship: t('worship'), machineNote: t('lyricsMachineNote') }}
+          />
         </div>
       )}
 
@@ -444,16 +474,16 @@ export function ListenerCaptionView({ sessionId, defaultLangCode, churchName, tr
           <div className="w-20 h-20 rounded-full bg-slate-900 border border-slate-800 flex items-center justify-center">
             <Headphones className="w-9 h-9 text-sky-400" />
           </div>
-          <h2 className="text-lg font-bold">Playing in your earphones</h2>
+          <h2 className="text-lg font-bold">{t('playingInEarphones')}</h2>
           <p className="text-xs text-slate-500 max-w-xs">
-            Text is hidden. Keep this page open — if the screen turns off, your phone may pause the voice.
+            {t('audioOnlyNote')}
           </p>
           <button
             type="button"
             onClick={() => updateSettings({ mode: 'both' })}
             className="text-xs font-semibold text-sky-300 underline underline-offset-2 cursor-pointer"
           >
-            Show the text too
+            {t('showTextToo')}
           </button>
         </div>
       ) : (
@@ -466,7 +496,7 @@ export function ListenerCaptionView({ sessionId, defaultLangCode, churchName, tr
           >
             {segments.length === 0 && (
               <div className="text-slate-500 text-sm text-center mt-10">
-                The translation will appear here as soon as the pastor starts.
+                {t('waitingForPastor')}
               </div>
             )}
             {segments.map((seg) => {
@@ -490,7 +520,8 @@ export function ListenerCaptionView({ sessionId, defaultLangCode, churchName, tr
               className="absolute bottom-4 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full bg-sky-500 text-slate-950 text-sm font-bold shadow-lg flex items-center gap-1.5 cursor-pointer"
             >
               <ArrowDown className="w-4 h-4" />
-              Back to live{unseen > 0 ? ` · ${unseen} new` : ''}
+              {t('backToLive')}
+              {unseen > 0 ? ` · ${t('newCount', { n: unseen })}` : ''}
             </button>
           )}
         </div>

@@ -13,12 +13,15 @@ export function LyricsCard({
   translator,
   dim = false,
   big = false,
+  labels,
 }: {
   lyrics: RelayLyrics;
   lang: string | null | undefined;
   translator: ListenerTranslator;
   dim?: boolean;
   big?: boolean;
+  /** Translated "Worship" + machine-translation note (visitor page). */
+  labels?: { worship: string; machineNote: string };
 }) {
   const shown = useLyricsInLanguage(lyrics, lang, translator);
   const showOriginalBelow = shown && shown.source !== 'original';
@@ -32,7 +35,7 @@ export function LyricsCard({
     >
       <div className={`flex items-center gap-2 font-semibold ${big ? 'text-2xl' : 'text-xs'} text-violet-300`}>
         <Music className={big ? 'w-6 h-6' : 'w-3.5 h-3.5'} />
-        <span className="truncate">{lyrics.title || 'Worship'}</span>
+        <span className="truncate">{lyrics.title || labels?.worship || 'Worship'}</span>
         <span className="text-violet-300/60 font-normal shrink-0">
           {lyrics.index + 1}/{lyrics.total}
         </span>
@@ -49,7 +52,7 @@ export function LyricsCard({
       )}
       {shown?.source === 'machine' && (
         <p className={`mt-2 text-slate-500 ${big ? 'text-base' : 'text-[10px]'}`}>
-          Machine translation — to help you understand, not to sing.
+          {labels?.machineNote ?? 'Machine translation — to help you understand, not to sing.'}
         </p>
       )}
     </section>

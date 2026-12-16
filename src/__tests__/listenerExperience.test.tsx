@@ -107,11 +107,12 @@ describe('ListenerCaptionView (the QR page)', () => {
     await act(async () => {
       render(<ListenerCaptionView sessionId="svc_1" defaultLangCode="es" translator={translator} />);
     });
-    expect(screen.getByText(/Welcome/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Test voice/i })).toBeInTheDocument();
+    // The page itself speaks the visitor's language (Spanish here).
+    expect(screen.getByText('Bienvenido 👋')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Probar voz/i })).toBeInTheDocument();
 
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /^Start$/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Comenzar/i }));
     });
     await waitFor(() => expect(screen.getByText('ES:Maayong buntag')).toBeInTheDocument());
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/🙏/));

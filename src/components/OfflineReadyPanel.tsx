@@ -87,9 +87,19 @@ const ModelRow: React.FC<ModelRowProps> = ({ label, detail, sizeMb, status, onDo
         </div>
       )}
       {status.state === 'downloading' && (
-        <span className="text-[10px] font-semibold text-sky-300 shrink-0">
-          Downloading {status.progress}%
-        </span>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <span className="text-[10px] font-semibold text-sky-300">
+            Downloading {status.progress}%
+          </span>
+          <button
+            type="button"
+            onClick={onRemove}
+            aria-label={`Stop ${label} download`}
+            className="px-2 py-0.5 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-300 font-semibold text-[10px] hover:bg-rose-500/25 transition cursor-pointer"
+          >
+            Stop
+          </button>
+        </div>
       )}
       {(status.state === 'missing' || status.state === 'error') && (
         <button
@@ -132,6 +142,7 @@ export const OfflineReadyPanel: React.FC<OfflineReadyPanelProps> = ({
   const [direction, setDirection] = useState<MissionPackDirection>(initialMatch?.direction ?? 'local-to-english');
   const [freeStorageMb, setFreeStorageMb] = useState<number | null>(null);
   const [packError, setPackError] = useState<string | null>(null);
+  const cancelPackRef = React.useRef(false);
 
   useEffect(() => {
     const unsubscribe = subscribeOfflineReadiness(() => forceRender((n) => n + 1));
@@ -159,17 +170,28 @@ export const OfflineReadyPanel: React.FC<OfflineReadyPanelProps> = ({
   const languagesDiffer = !!pack && (offlineSource !== sourceLangCode || offlineTarget !== targetLangCode);
 
   const setUpPack = async () => {
+    cancelPackRef.current = false;
     setPackError(null);
     if (languagesDiffer) onApplyLanguages?.(offlineSource, offlineTarget);
     try {
       // One at a time so a slow phone connection isn't split across two large downloads.
       if (whisperStatus.state !== 'ready') await downloadWhisperModel(offlineSource);
+      if (cancelPackRef.current) return;
       if (nllbStatus.state !== 'ready') await downloadNllbModel();
     } catch {
-      setPackError('Pack download stopped. Check the internet connection and tap again to continue.');
+      if (!cancelPackRef.current) {
+        setPackError('Pack download stopped. Check the internet connection and tap again to continue.');
+      }
     } finally {
       void estimateFreeStorageMb().then(setFreeStorageMb);
     }
+  };
+
+  const stopPackDownload = () => {
+    cancelPackRef.current = true;
+    setPackError(null);
+    void removeWhisperModel(offlineSource);
+    void removeNllbModel();
   };
 
   let packButtonLabel = `Download pack (~${missingSizeMb} MB)`;
@@ -248,15 +270,27 @@ export const OfflineReadyPanel: React.FC<OfflineReadyPanelProps> = ({
 
         {pack && (
           <>
-            <button
-              type="button"
-              onClick={() => void setUpPack()}
-              disabled={anyDownloading || (allReady && !languagesDiffer) || (!allReady && notEnoughSpace)}
-              className="w-full px-2.5 py-1.5 rounded-lg bg-sky-500/15 border border-sky-500/40 text-sky-200 font-semibold text-[11px] hover:bg-sky-500/25 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-1.5"
-            >
-              {allReady ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Download className="w-3.5 h-3.5" />}
-              {anyDownloading ? 'Downloading…' : packButtonLabel}
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void setUpPack()}
+                disabled={anyDownloading || (allReady && !languagesDiffer) || (!allReady && notEnoughSpace)}
+                className="flex-1 px-2.5 py-1.5 rounded-lg bg-sky-500/15 border border-sky-500/40 text-sky-200 font-semibold text-[11px] hover:bg-sky-500/25 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-1.5"
+              >
+                {allReady ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Download className="w-3.5 h-3.5" />}
+                {anyDownloading ? 'Downloading…' : packButtonLabel}
+              </button>
+              {anyDownloading && (
+                <button
+                  type="button"
+                  onClick={stopPackDownload}
+                  aria-label="Stop pack download"
+                  className="px-3 py-1.5 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-300 font-semibold text-[11px] hover:bg-rose-500/25 transition cursor-pointer shrink-0"
+                >
+                  Stop
+                </button>
+              )}
+            </div>
             {languagesDiffer && (
               <p className="text-[10px] text-slate-400 leading-tight">
                 This sets Speaker 1 to {languageName(offlineSource)} and translates to {languageName(offlineTarget)}.

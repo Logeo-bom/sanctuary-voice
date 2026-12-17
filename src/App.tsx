@@ -3024,6 +3024,7 @@ export function App() {
             handsFree={isAutoFollowActive}
             segments={visibleSegments}
             onTalk={handleTalk}
+            onClear={() => setSegments([])}
             errorNotice={errorNotice}
           />
         ) : (

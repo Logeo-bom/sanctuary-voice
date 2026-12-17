@@ -17,6 +17,7 @@ interface TalkModeViewProps {
   handsFree: boolean;
   segments: TranslationSegment[];
   onTalk: (person: 1 | 2) => void;
+  onClear?: () => void;
   errorNotice?: string | null;
 }
 
@@ -135,8 +136,20 @@ export function TalkModeView(props: TalkModeViewProps) {
     <div className="flex-1 min-h-0 flex flex-col">
       <PersonHalf {...props} person={2} flipped />
       <div className="relative shrink-0 border-t border-slate-800">
-        <div className="absolute left-1/2 -translate-x-1/2 -translate-y-1/2 px-3 py-0.5 rounded-full bg-slate-900 border border-slate-800 text-[10px] font-semibold text-slate-400 whitespace-nowrap">
-          {props.handsFree ? 'Hands-free · both languages followed automatically' : 'Take turns · tap Talk before you speak'}
+        <div className="absolute left-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center gap-1.5">
+          <div className="px-3 py-0.5 rounded-full bg-slate-900 border border-slate-800 text-[10px] font-semibold text-slate-400 whitespace-nowrap">
+            {props.handsFree ? 'Hands-free · both languages followed automatically' : 'Take turns · tap Talk before you speak'}
+          </div>
+          {props.segments.length > 0 && props.onClear && (
+            <button
+              type="button"
+              onClick={props.onClear}
+              aria-label="Clear conversation"
+              className="px-2.5 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-[10px] font-semibold text-slate-300 hover:bg-slate-800 hover:text-white transition cursor-pointer whitespace-nowrap"
+            >
+              Clear
+            </button>
+          )}
         </div>
       </div>
       {props.errorNotice && (

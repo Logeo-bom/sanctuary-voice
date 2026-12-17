@@ -290,6 +290,17 @@ export const OfflineReadyPanel: React.FC<OfflineReadyPanelProps> = ({
                   Stop
                 </button>
               )}
+              {!anyDownloading && (whisperStatus.state === 'ready' || nllbStatus.state === 'ready') && (
+                <button
+                  type="button"
+                  onClick={stopPackDownload}
+                  aria-label="Delete pack"
+                  className="px-2.5 py-1.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-300 font-semibold text-[11px] hover:bg-rose-500/20 transition cursor-pointer shrink-0 flex items-center gap-1"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Delete
+                </button>
+              )}
             </div>
             {languagesDiffer && (
               <p className="text-[10px] text-slate-400 leading-tight">

@@ -2712,9 +2712,11 @@ export function App() {
                     }`}
                     style={{ backgroundColor: turn.accentColor }}
                   />
-                  <span className="text-xs font-bold text-slate-100 truncate">
-                    {turn.speakerLabel}
-                  </span>
+                  {speakers.length > 1 && (
+                    <span className="text-xs font-bold text-slate-100 truncate">
+                      {turn.speakerLabel}
+                    </span>
+                  )}
                   <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-800 text-sky-300 font-semibold uppercase shrink-0">
                     {turn.sourceLanguageCode}
                   </span>

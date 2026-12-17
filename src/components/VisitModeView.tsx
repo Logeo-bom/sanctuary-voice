@@ -33,6 +33,7 @@ interface VisitModeViewProps {
   onChangeVoice: (patch: { volume?: number; slowVoice?: boolean }) => void;
   /** Plays a sentence in the listener's language through the earphone voice. */
   onTestVoice: (sentence: string) => void;
+  onSave?: () => void;
   errorNotice?: string | null;
 }
 
@@ -56,6 +57,7 @@ export function VisitModeView({
   slowVoice,
   onChangeVoice,
   onTestVoice,
+  onSave,
   errorNotice,
 }: VisitModeViewProps) {
   const [translator] = useState(() => new ListenerTranslator());
@@ -167,9 +169,21 @@ export function VisitModeView({
         </div>
       </div>
 
-      <div className={`px-4 py-2 text-lg font-semibold flex items-center gap-2 ${isListening ? 'text-emerald-300' : 'text-slate-300'}`} data-testid="visit-status">
-        <span className={`w-3 h-3 rounded-full shrink-0 ${isListening ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'}`} />
-        <span className="leading-tight">{isListening ? t('visitListening') : t('visitReady')}</span>
+      <div className={`px-4 py-2 text-lg font-semibold flex items-center justify-between gap-2 ${isListening ? 'text-emerald-300' : 'text-slate-300'}`} data-testid="visit-status">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className={`w-3 h-3 rounded-full shrink-0 ${isListening ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'}`} />
+          <span className="leading-tight truncate">{isListening ? t('visitListening') : t('visitReady')}</span>
+        </div>
+        {count > 0 && onSave && (
+          <button
+            type="button"
+            onClick={onSave}
+            aria-label="Save or copy transcript"
+            className="px-3 py-1 rounded-full bg-slate-900 border border-slate-700 text-xs font-semibold text-sky-300 hover:bg-slate-800 hover:text-white transition cursor-pointer shrink-0"
+          >
+            Save / Copy
+          </button>
+        )}
       </div>
       {errorNotice && <div className="mx-4 mb-2 px-4 py-3 rounded-2xl bg-rose-500/15 border border-rose-500/40 text-base text-rose-100">{errorNotice}</div>}
 

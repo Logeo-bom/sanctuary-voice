@@ -3011,6 +3011,7 @@ export function App() {
               })
             }
             onTestVoice={(sentence) => speechEngineRef.current?.speakTranslation(sentence, targetLangRef.current, true, apiKeyRef.current)}
+            onSave={() => setIsSaveShareOpen(true)}
             errorNotice={errorNotice}
           />
         ) : appMode === 'talk' ? (

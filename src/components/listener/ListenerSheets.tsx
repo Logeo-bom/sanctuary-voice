@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowDown, BookOpen, Globe, Headphones, Moon, Type, UserRound, Volume2, X } from 'lucide-react';
+import { ArrowDown, BookOpen, Globe, Headphones, Moon, Sun, Type, UserRound, Volume2, X } from 'lucide-react';
 import type { ListenerT } from '../../i18n/useListenerStrings';
 import type { OutputMode } from '../../utils/outputMode';
 import type { ListenerSettings } from '../../utils/listenerSettings';
@@ -30,6 +30,34 @@ function SheetFrame({ title, closeLabel, onClose, dir, children }: SheetFramePro
         </div>
         {children}
       </div>
+    </div>
+  );
+}
+
+/** Dark screen / Bright screen — used in the Volume sheet and on the "easy to read?" setup step. */
+export function ScreenChoice({ t, bright, onChange }: { t: ListenerT; bright: boolean; onChange: (bright: boolean) => void }) {
+  return (
+    <div>
+      <p className="text-lg font-semibold text-slate-300 mb-2">{t('screenTitle')}</p>
+      <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label={t('screenTitle')}>
+        {[false, true].map((b) => (
+          <button
+            key={String(b)}
+            type="button"
+            role="radio"
+            aria-checked={bright === b}
+            onClick={() => onChange(b)}
+            className={`h-16 rounded-2xl border-2 text-lg font-bold flex items-center justify-center gap-2 cursor-pointer ${
+              b ? 'bg-white text-slate-950' : 'bg-black text-white'
+            } ${bright === b ? 'border-sky-400 ring-2 ring-sky-400' : 'border-slate-500'}`}
+            style={b ? { backgroundColor: '#ffffff', color: '#020617' } : { backgroundColor: '#000000', color: '#ffffff' }}
+          >
+            {b ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
+            {b ? t('brightScreen') : t('darkScreen')}
+          </button>
+        ))}
+      </div>
+      <p className="text-base text-slate-400 mt-2 leading-snug">{t('screenHint')}</p>
     </div>
   );
 }
@@ -138,17 +166,7 @@ export function SoundSheet({ t, dir, settings, updateSettings, onTestVoice, onCl
         </>
       )}
 
-      <button
-        type="button"
-        role="switch"
-        aria-checked={settings.dim}
-        onClick={() => updateSettings({ dim: !settings.dim })}
-        className={rowButton}
-      >
-        <Moon className="w-6 h-6 text-sky-300" />
-        <span className="flex-1">{t('dimScreen')}</span>
-        <span className="text-sky-300">{settings.dim ? t('on') : t('off')}</span>
-      </button>
+      <ScreenChoice t={t} bright={settings.bright} onChange={(bright) => updateSettings({ bright })} />
     </SheetFrame>
   );
 }

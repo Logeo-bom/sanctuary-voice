@@ -11,6 +11,7 @@ import {
   type ListenerSettings,
 } from '../../utils/listenerSettings';
 import { baseLang } from '../../i18n/listenerStrings';
+import { ScreenChoice } from './ListenerSheets';
 import { languageQuestionElsewhere, quickLanguages, languageLabel, stepsFor, type SetupStep } from './setupHelpers';
 
 interface ListenerSetupProps {
@@ -269,6 +270,7 @@ export function ListenerSetup({ t, settings, updateSettings, onTestVoice, testin
             <span className="text-2xl">A</span> {t('bigger')}
           </button>
         </div>
+        <ScreenChoice t={t} bright={settings.bright} onChange={(bright) => updateSettings({ bright })} />
         <button
           type="button"
           onClick={onFinish}

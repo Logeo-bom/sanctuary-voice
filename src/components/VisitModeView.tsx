@@ -82,10 +82,11 @@ export function VisitModeView({
     if (patch.volume !== undefined || patch.slowVoice !== undefined) {
       onChangeVoice({ volume: patch.volume, slowVoice: patch.slowVoice });
     }
-    if (patch.textLevel !== undefined || patch.dim !== undefined) {
+    if (patch.textLevel !== undefined || patch.dim !== undefined || patch.bright !== undefined) {
       updatePrefs({
         ...(patch.textLevel !== undefined ? { textLevel: patch.textLevel } : {}),
         ...(patch.dim !== undefined ? { dim: patch.dim } : {}),
+        ...(patch.bright !== undefined ? { bright: patch.bright } : {}),
       });
     }
   };
@@ -120,7 +121,7 @@ export function VisitModeView({
     'h-20 rounded-2xl bg-slate-900 border-2 border-slate-700 hover:border-slate-500 flex flex-col items-center justify-center gap-0.5 font-bold cursor-pointer disabled:opacity-40';
 
   return (
-    <div className={`flex-1 min-h-0 flex flex-col ${prefs.dim ? 'bg-black' : 'bg-slate-950'} text-white`} dir={dir} lang={targetLang} data-testid="visit-mode">
+    <div className={`flex-1 min-h-0 flex flex-col ${prefs.dim ? 'bg-black' : 'bg-slate-950'} text-white ${prefs.bright ? 'sv-bright' : ''}`} dir={dir} lang={targetLang} data-testid="visit-mode">
       {sheet === 'sound' && (
         <SoundSheet t={t} dir={dir} settings={sheetSettings} updateSettings={updateFromSheet} onTestVoice={testVoice} onClose={() => setSheet('none')} />
       )}

@@ -62,8 +62,8 @@ describe('cues and listener settings', () => {
   });
 
   it('remembers my choices, big text and dim by default', () => {
-    expect(loadListenerSettings('ko')).toMatchObject({ lang: 'ko', mode: 'both', dim: true, textLevel: 3, setupDone: false });
-    const mine = { lang: 'es', mode: 'audio' as const, textLevel: 5, dim: false, volume: 0.5, slowVoice: true, setupDone: true };
+    expect(loadListenerSettings('ko')).toMatchObject({ lang: 'ko', mode: 'both', dim: true, bright: false, textLevel: 3, setupDone: false });
+    const mine = { lang: 'es', mode: 'audio' as const, textLevel: 5, dim: false, bright: true, volume: 0.5, slowVoice: true, setupDone: true };
     saveListenerSettings(mine);
     expect(loadListenerSettings('ko')).toEqual(mine);
     // A save from before the redesign keeps its size and skips the first-time steps.
@@ -121,13 +121,16 @@ describe('ListenerCaptionView (the QR page)', () => {
     fireEvent.click(screen.getByRole('radio', { name: /Leer/ }));
     expect(screen.getByText('¿Se lee fácilmente?')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Más grande/ }));
+    // Bright screen: dark text on a light background, applied right away and remembered.
+    fireEvent.click(screen.getByRole('radio', { name: /Pantalla clara/ }));
+    expect(document.querySelector('.sv-bright')).not.toBeNull();
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /Sí, así está bien/ }));
     });
     await waitFor(() => expect(screen.getByText('ES:Maayong buntag')).toBeInTheDocument());
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/🙏/));
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY_LISTENER)!);
-    expect(saved).toMatchObject({ lang: 'es', mode: 'text', textLevel: 4, setupDone: true });
+    expect(saved).toMatchObject({ lang: 'es', mode: 'text', textLevel: 4, setupDone: true, bright: true });
     // Four big buttons are always at the bottom.
     expect(screen.getByRole('button', { name: 'Letra más grande' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Ayuda/ })).toBeInTheDocument();
@@ -135,7 +138,7 @@ describe('ListenerCaptionView (the QR page)', () => {
   });
 
   it('next visit is one tap: Welcome back + Start', async () => {
-    saveListenerSettings({ lang: 'es', mode: 'text', textLevel: 3, dim: true, volume: 1, slowVoice: false, setupDone: true });
+    saveListenerSettings({ lang: 'es', mode: 'text', textLevel: 3, dim: true, bright: false, volume: 1, slowVoice: false, setupDone: true });
     const translator = new ListenerTranslator(async (text) => `ES:${text}`);
     await act(async () => {
       render(<ListenerCaptionView sessionId="svc_1" translator={translator} />);
@@ -149,7 +152,7 @@ describe('ListenerCaptionView (the QR page)', () => {
   });
 
   it('Help: bigger text, change language, and a card to show an usher', async () => {
-    saveListenerSettings({ lang: 'es', mode: 'text', textLevel: 2, dim: true, volume: 1, slowVoice: false, setupDone: true });
+    saveListenerSettings({ lang: 'es', mode: 'text', textLevel: 2, dim: true, bright: false, volume: 1, slowVoice: false, setupDone: true });
     await act(async () => {
       render(<ListenerCaptionView sessionId="svc_1" churchName="Bethel" translator={new ListenerTranslator(async (x) => x)} />);
     });
@@ -172,7 +175,7 @@ describe('ListenerCaptionView (the QR page)', () => {
   });
 
   it('Volume sheet: louder / quieter and a slower voice are remembered', async () => {
-    saveListenerSettings({ lang: 'es', mode: 'text', textLevel: 3, dim: true, volume: 0.6, slowVoice: false, setupDone: true });
+    saveListenerSettings({ lang: 'es', mode: 'text', textLevel: 3, dim: true, bright: false, volume: 0.6, slowVoice: false, setupDone: true });
     await act(async () => {
       render(<ListenerCaptionView sessionId="svc_1" translator={new ListenerTranslator(async (x) => x)} />);
     });

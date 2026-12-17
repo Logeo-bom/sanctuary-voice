@@ -131,6 +131,10 @@ export const LISTENER_STRINGS_EN = {
   churchQrHint: "Scan it with your phone camera instead — the translation is clearer and it saves your battery.",
   sitNearSpeaker: "Sit near a loudspeaker. Your phone listens to the pastor.",
   pickDialect: "Bisaya and other dialects can't be detected automatically — choose the language.",
+  screenTitle: "Screen",
+  darkScreen: "Dark screen",
+  brightScreen: "Bright screen",
+  screenHint: "Dark is calmer in church. Bright can be easier for some eyes.",
 } as const;
 
 export type ListenerStringKey = keyof typeof LISTENER_STRINGS_EN;
@@ -261,6 +265,10 @@ const ceb: ListenerStrings = {
   churchQrHint: "I-scan kana gamit ang camera sa imong telepono — mas klaro ang hubad ug makadaginot sa baterya.",
   sitNearSpeaker: "Lingkod duol sa loudspeaker. Ang imong telepono ang maminaw sa pastor.",
   pickDialect: "Ang Bisaya ug ubang diyalekto dili awtomatik nga mahibal-an — pilia ang pinulongan.",
+  screenTitle: "Screen",
+  darkScreen: "Ngitngit nga screen",
+  brightScreen: "Hayag nga screen",
+  screenHint: "Ang ngitngit mas kalmado sa simbahan. Ang hayag mas sayon basahon sa uban.",
 };
 
 const tl: ListenerStrings = {
@@ -388,6 +396,10 @@ const tl: ListenerStrings = {
   churchQrHint: "I-scan iyon gamit ang camera ng iyong telepono — mas malinaw ang salin at nakakatipid ng baterya.",
   sitNearSpeaker: "Umupo malapit sa loudspeaker. Ang iyong telepono ang makikinig sa pastor.",
   pickDialect: "Hindi awtomatikong nalalaman ang Bisaya at ibang diyalekto — piliin ang wika.",
+  screenTitle: "Screen",
+  darkScreen: "Madilim na screen",
+  brightScreen: "Maliwanag na screen",
+  screenHint: "Mas tahimik ang madilim sa simbahan. Mas madaling basahin ang maliwanag para sa iba.",
 };
 
 const es: ListenerStrings = {
@@ -515,6 +527,10 @@ const es: ListenerStrings = {
   churchQrHint: "Escanéelo con la cámara del teléfono — la traducción es más clara y ahorra batería.",
   sitNearSpeaker: "Siéntese cerca de un altavoz. Su teléfono escucha al pastor.",
   pickDialect: "El bisaya y otros dialectos no se detectan automáticamente: elija el idioma.",
+  screenTitle: "Pantalla",
+  darkScreen: "Pantalla oscura",
+  brightScreen: "Pantalla clara",
+  screenHint: "La oscura molesta menos en la iglesia. La clara puede leerse mejor para algunos ojos.",
 };
 
 const ko: ListenerStrings = {
@@ -642,6 +658,10 @@ const ko: ListenerStrings = {
   churchQrHint: "휴대폰 카메라로 그 QR을 스캔하세요 — 번역이 더 깨끗하고 배터리도 아낄 수 있어요.",
   sitNearSpeaker: "스피커 가까이 앉으세요. 휴대폰이 목사님 말씀을 듣습니다.",
   pickDialect: "비사야어와 다른 방언은 자동으로 감지되지 않아요 — 언어를 선택하세요.",
+  screenTitle: "화면",
+  darkScreen: "어두운 화면",
+  brightScreen: "밝은 화면",
+  screenHint: "어두운 화면은 예배 중에 덜 눈에 띄어요. 밝은 화면이 더 잘 보이는 분도 있어요.",
 };
 
 const zh: ListenerStrings = {
@@ -769,6 +789,10 @@ const zh: ListenerStrings = {
   churchQrHint: "用手机相机扫描它——翻译更清楚，也更省电。",
   sitNearSpeaker: "请坐在扬声器附近。您的手机会听牧师讲话。",
   pickDialect: "宿务语和其他方言无法自动识别——请选择语言。",
+  screenTitle: "屏幕",
+  darkScreen: "深色屏幕",
+  brightScreen: "浅色屏幕",
+  screenHint: "深色在教会里不打扰别人。有些人看浅色更清楚。",
 };
 
 /** Hand-written translations, by base language code. */

@@ -12,6 +12,8 @@ export interface ListenerSettings {
   /** Caption size step, 0 (smallest) … TEXT_LEVEL_PX.length-1. */
   textLevel: number;
   dim: boolean;
+  /** Dark text on a light background (some older eyes see this better). Default off: dark is calmer in church. */
+  bright: boolean;
   /** Earphone voice volume 0.2–1 (lower = hear the room too, e.g. with one earbud). */
   volume: number;
   /** Slower earphone voice (many older listeners follow it better). */
@@ -43,6 +45,7 @@ export function defaultListenerSettings(defaultLang: string | null | undefined):
     mode: 'both',
     textLevel: DEFAULT_TEXT_LEVEL,
     dim: true,
+    bright: false,
     volume: 1,
     slowVoice: false,
     setupDone: false,
@@ -66,6 +69,7 @@ export function loadListenerSettings(defaultLang: string | null | undefined): Li
       mode: p.mode === 'text' || p.mode === 'audio' || p.mode === 'both' ? p.mode : fallback.mode,
       textLevel,
       dim: typeof p.dim === 'boolean' ? p.dim : fallback.dim,
+      bright: typeof p.bright === 'boolean' ? p.bright : fallback.bright,
       volume: typeof p.volume === 'number' && p.volume >= 0.2 && p.volume <= 1 ? p.volume : fallback.volume,
       slowVoice: typeof p.slowVoice === 'boolean' ? p.slowVoice : fallback.slowVoice,
       // Someone who used the page before this redesign has already been through setup.

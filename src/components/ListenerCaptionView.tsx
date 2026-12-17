@@ -327,7 +327,7 @@ export function ListenerCaptionView({ sessionId, defaultLangCode, churchName, tr
   // Before listening: first visit = step by step; next visits = "Welcome back" + one Start.
   if (phase !== 'live') {
     return (
-      <div className="min-h-screen bg-slate-950 text-white flex flex-col" dir={dir} lang={settings.lang}>
+      <div className={`min-h-screen bg-slate-950 text-white flex flex-col ${settings.bright ? 'sv-bright' : ''}`} dir={dir} lang={settings.lang}>
         {infoSheet}
         {header}
         <div className="flex-1 flex flex-col px-5 py-6 gap-5 max-w-md w-full mx-auto">
@@ -410,7 +410,7 @@ export function ListenerCaptionView({ sessionId, defaultLangCode, churchName, tr
 
   return (
     <div
-      className={`h-screen flex flex-col ${dim ? 'bg-black' : 'bg-slate-950'} text-white`}
+      className={`h-screen flex flex-col ${dim ? 'bg-black' : 'bg-slate-950'} text-white ${settings.bright ? 'sv-bright' : ''}`}
       dir={dir}
       lang={lang}
     >

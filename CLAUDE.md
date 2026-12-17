@@ -246,6 +246,11 @@ reliable across serverless instances — strongly recommended before using the Q
     (`textSize` → `textLevel`, old users skip setup). ~45 new labels hand-written in ceb/tl/es/ko/zh.
     Step 1 also shows "Which language do you speak?" in every built-in language at once
     (`languageQuestionElsewhere`), because many Bisaya/Tagalog speakers' phones are set to English.
+    **Bright screen** (2026-12-17): per-phone `bright` setting (default off — dark is calmer in church)
+    offered on the "Is this easy to read?" step and in the Volume sheet (`ScreenChoice`), on the QR page
+    and in visiting mode. Implemented as a `.sv-bright` theme class in `src/index.css` that remaps the
+    dark slate palette to dark-on-light (plain CSS overrides Tailwind's utility layer). Colour meaning
+    everywhere: blue = main action, green = yes/connected, yellow = help, red = stop/end only.
     **Printable QR card** (`src/utils/qrCard.ts`, ≡ → Church QR → Make printable card): A6 PNG with
     church name, big QR, "scan here" in 6 languages, 3 picture steps, earphones tip. **Operator:**
     **Start the service** panel with a ready check (internet, visitors' QR, mic) replaces the empty

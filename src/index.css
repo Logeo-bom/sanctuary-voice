@@ -18,3 +18,30 @@ body {
   -ms-overflow-style: none;  /* IE and Edge */
   scrollbar-width: none;  /* Firefox */
 }
+
+/* Visitor "Bright screen": dark text on a light background for eyes that find white-on-black glow.
+   Plain (unlayered) CSS, so it overrides Tailwind's utility layer inside .sv-bright only. */
+.sv-bright { background-color: #ffffff !important; color: #0f172a; }
+.sv-bright .bg-black,
+.sv-bright .bg-slate-950 { background-color: #ffffff; }
+.sv-bright .bg-slate-900 { background-color: #f1f5f9; }
+.sv-bright .bg-slate-800 { background-color: #e2e8f0; }
+.sv-bright .hover\:bg-slate-700:hover,
+.sv-bright .hover\:bg-slate-900:hover { background-color: #cbd5e1; }
+.sv-bright .border-slate-900,
+.sv-bright .border-slate-800,
+.sv-bright .border-slate-700 { border-color: #cbd5e1; }
+.sv-bright .text-white,
+.sv-bright .text-slate-100 { color: #0f172a; }
+.sv-bright .text-slate-300 { color: #1e293b; }
+.sv-bright .text-slate-400 { color: #334155; }
+.sv-bright .text-sky-200,
+.sv-bright .text-sky-300 { color: #075985; }
+.sv-bright .text-emerald-100,
+.sv-bright .text-emerald-300 { color: #065f46; }
+.sv-bright .text-amber-300 { color: #92400e; }
+.sv-bright .text-rose-100,
+.sv-bright .text-rose-300 { color: #9f1239; }
+/* Big filled buttons keep their colour; their text stays dark. */
+.sv-bright .bg-sky-500,
+.sv-bright .bg-emerald-500 { color: #020617; }

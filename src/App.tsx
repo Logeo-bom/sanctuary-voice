@@ -573,6 +573,8 @@ export function App() {
   const [isSongLibraryOpen, setIsSongLibraryOpen] = useState<boolean>(false);
   const [liveLyrics, setLiveLyrics] = useState<{ songId: string; index: number } | null>(null);
   const [isShareQrOpen, setIsShareQrOpen] = useState<boolean>(false);
+  const [obsOverlayUrl, setObsOverlayUrl] = useState<string | null>(null);
+  const [obsLinkCopied, setObsLinkCopied] = useState<boolean>(false);
   // "Show on Church TV": a QR/link modal for opening the full-screen TV caption display on a smart
   // TV, Chromecast, or projector laptop (see TvCaptionView + buildTvCaptionUrl).
   const [isTvShareOpen, setIsTvShareOpen] = useState<boolean>(false);
@@ -4416,12 +4418,12 @@ export function App() {
                         setCaptionShareSessionId(sessionId);
                       }
                       const overlayUrl = buildBroadcastOverlayUrl(sessionId, targetLangCode);
+                      setObsOverlayUrl(overlayUrl);
                       try {
                         await navigator.clipboard.writeText(overlayUrl);
-                        setErrorNotice('Screen/stream link copied — add it as an OBS Browser Source or ProPresenter web overlay.');
-                      } catch {
-                        window.prompt('Copy this screen/stream overlay URL:', overlayUrl);
-                      }
+                        setObsLinkCopied(true);
+                        window.setTimeout(() => setObsLinkCopied(false), 2000);
+                      } catch {}
                       setIsMenuOpen(false);
                     }}
                     className="w-full text-left px-3 py-2.5 flex items-start gap-2.5 hover:bg-slate-800 transition cursor-pointer border-t border-slate-800"
@@ -4584,6 +4586,77 @@ export function App() {
               if (isListening) void toggleLiveMicrophone();
             }}
           />
+        )}
+
+        {/* Interactive Screen / OBS Overlay Link Card */}
+        {obsOverlayUrl && (
+          <div className="mx-3 mb-2 p-2.5 rounded-xl bg-slate-900 border border-amber-500/40 text-xs space-y-2 shadow-lg">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-semibold text-amber-300 flex items-center gap-1.5">
+                <Tv className="w-3.5 h-3.5" />
+                Screen / OBS Overlay Link
+              </span>
+              <button
+                type="button"
+                onClick={() => setObsOverlayUrl(null)}
+                aria-label="Close screen link"
+                className="text-slate-400 hover:text-white px-1 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="bg-slate-950 border border-slate-800 rounded-lg px-2 py-1.5 text-[10px] text-slate-300 font-mono truncate select-all">
+              {obsOverlayUrl}
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(obsOverlayUrl);
+                    setObsLinkCopied(true);
+                    window.setTimeout(() => setObsLinkCopied(false), 2000);
+                  } catch {
+                    window.prompt('Copy this screen/stream overlay URL:', obsOverlayUrl);
+                  }
+                }}
+                className="flex-1 py-1.5 rounded-lg bg-sky-500/15 border border-sky-500/40 text-sky-300 font-semibold text-[11px] hover:bg-sky-500/25 transition cursor-pointer"
+              >
+                {obsLinkCopied ? 'Copied!' : 'Copy'}
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  if (navigator.share) {
+                    try {
+                      await navigator.share({ title: 'SanctuaryVoice Screen / OBS Link', url: obsOverlayUrl });
+                      return;
+                    } catch {}
+                  }
+                  try {
+                    await navigator.clipboard.writeText(obsOverlayUrl);
+                    setObsLinkCopied(true);
+                    window.setTimeout(() => setObsLinkCopied(false), 2000);
+                  } catch {}
+                }}
+                className="flex-1 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-semibold text-[11px] hover:bg-emerald-500/25 transition cursor-pointer"
+              >
+                Share
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const newId = createCaptionSessionId();
+                  setCaptionShareSessionId(newId);
+                  setObsOverlayUrl(buildBroadcastOverlayUrl(newId, targetLangCode));
+                  setObsLinkCopied(false);
+                }}
+                className="flex-1 py-1.5 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 font-semibold text-[11px] hover:bg-amber-500/25 transition cursor-pointer"
+              >
+                New Link
+              </button>
+            </div>
+          </div>
         )}
 
         {/* QR-Code Live Caption Share Modal */}

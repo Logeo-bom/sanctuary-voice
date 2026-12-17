@@ -1,42 +1,65 @@
-import { Headphones, MessagesSquare } from 'lucide-react';
+import { useState } from 'react';
+import { Church, Headphones, MessagesSquare } from 'lucide-react';
 import type { AppMode } from '../utils/talkMode';
+import { useListenerStrings } from '../i18n/useListenerStrings';
+import { ListenerTranslator } from '../services/listenerTranslation';
 
-/** First launch: "What do you want to do?" — remembered, and switchable later in ≡. */
+/**
+ * First launch: "What do you want to do?" — in the phone's language, remembered, switchable in ≡.
+ * Visitors and operators get different apps from the same install, so a visitor never sees
+ * church tools they'll never use.
+ */
 export function ModeChooser({ onChoose }: { onChoose: (mode: AppMode) => void }) {
+  const [translator] = useState(() => new ListenerTranslator());
+  const phoneLang = typeof navigator !== 'undefined' ? (navigator.language || 'en').split('-')[0] : 'en';
+  const { t, dir } = useListenerStrings(phoneLang, translator);
+  const options: { mode: AppMode; icon: React.ReactNode; title: string; hint: string; tone: string }[] = [
+    {
+      mode: 'visit',
+      icon: <Headphones className="w-9 h-9 text-sky-300" />,
+      title: t('chooseVisit'),
+      hint: t('chooseVisitHint'),
+      tone: 'bg-sky-500/10 border-sky-500/50 hover:bg-sky-500/15',
+    },
+    {
+      mode: 'talk',
+      icon: <MessagesSquare className="w-9 h-9 text-emerald-300" />,
+      title: t('chooseTalk'),
+      hint: t('chooseTalkHint'),
+      tone: 'bg-slate-900 border-slate-700 hover:border-slate-500',
+    },
+    {
+      mode: 'sermon',
+      icon: <Church className="w-9 h-9 text-amber-300" />,
+      title: t('chooseChurch'),
+      hint: t('chooseChurchHint'),
+      tone: 'bg-slate-900 border-slate-700 hover:border-slate-500',
+    },
+  ];
   return (
-    <div className="fixed inset-0 z-[60] bg-slate-950 text-white flex flex-col justify-center px-6 py-8">
-      <div className="max-w-md w-full mx-auto space-y-5">
+    <div className="fixed inset-0 z-[60] bg-slate-950 text-white flex flex-col justify-center px-5 py-8 overflow-y-auto" dir={dir} lang={phoneLang}>
+      <div className="max-w-md w-full mx-auto flex flex-col gap-4">
         <div>
-          <div className="text-sm font-bold text-sky-400">Sanctuary Voice</div>
-          <h1 className="text-2xl font-bold mt-1">What do you want to do?</h1>
-          <p className="text-sm text-slate-400 mt-1">You can switch any time from the ≡ menu.</p>
+          <div className="text-lg font-bold text-sky-300">Sanctuary Voice</div>
+          <h1 className="text-3xl font-bold mt-1 leading-tight">{t('chooseTitle')}</h1>
         </div>
-        <button
-          type="button"
-          onClick={() => onChoose('sermon')}
-          className="w-full text-left p-4 rounded-2xl bg-sky-500/10 border border-sky-500/40 hover:bg-sky-500/15 flex items-start gap-3 cursor-pointer"
-        >
-          <Headphones className="w-7 h-7 text-sky-400 shrink-0 mt-0.5" />
-          <span>
-            <span className="block text-lg font-bold">Listen to a sermon</span>
-            <span className="block text-sm text-slate-300 mt-0.5">
-              Translate the pastor for the congregation — on screen, in earphones, or on everyone&apos;s phones.
+        {options.map((o) => (
+          <button
+            key={o.mode}
+            type="button"
+            onClick={() => onChoose(o.mode)}
+            className={`w-full min-h-24 text-left p-5 rounded-2xl border-2 flex items-center gap-4 cursor-pointer ${o.tone}`}
+          >
+            <span className="shrink-0" aria-hidden="true">
+              {o.icon}
             </span>
-          </span>
-        </button>
-        <button
-          type="button"
-          onClick={() => onChoose('talk')}
-          className="w-full text-left p-4 rounded-2xl bg-slate-900 border border-slate-800 hover:border-slate-700 flex items-start gap-3 cursor-pointer"
-        >
-          <MessagesSquare className="w-7 h-7 text-emerald-400 shrink-0 mt-0.5" />
-          <span>
-            <span className="block text-lg font-bold">Talk with someone</span>
-            <span className="block text-sm text-slate-300 mt-0.5">
-              Two people, one phone between you. Each speaks their own language and hears the other in theirs.
+            <span>
+              <span className="block text-2xl font-bold leading-tight">{o.title}</span>
+              <span className="block text-base text-slate-300 mt-1 leading-snug">{o.hint}</span>
             </span>
-          </span>
-        </button>
+          </button>
+        ))}
+        <p className="text-base text-slate-400">{t('switchLater')}</p>
       </div>
     </div>
   );

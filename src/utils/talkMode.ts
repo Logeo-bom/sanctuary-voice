@@ -1,12 +1,15 @@
 import type { TranslationSegment } from '../types/translator';
 
 /**
- * The app's two jobs, chosen on first launch ("What do you want to do?") and switchable in ≡:
- *  - 'sermon': listen to a pastor (Pastor speaks → I want it in), the default purpose.
+ * The app's three jobs, chosen on first launch ("What do you want to do?") and switchable in ≡:
+ *  - 'visit':  a visitor at a church that doesn't use Sanctuary Voice: their own phone listens; one
+ *              simple, big screen (same look as the QR page), no church tools.
+ *  - 'sermon': the church's operator ("I run translation for my church or event"): Start the service,
+ *              visitors' QR, cues, lyrics, announcements, listener count.
  *  - 'talk':   two people face to face on one phone, split screen, each with their own language and
  *              Talk button. The top half is upside down for the person across the table.
  */
-export type AppMode = 'sermon' | 'talk';
+export type AppMode = 'visit' | 'sermon' | 'talk';
 
 export const STORAGE_KEY_APP_MODE = 'sanctuary_voice_app_mode_v1';
 export const STORAGE_KEY_TALK_LANGS = 'sanctuary_voice_talk_langs_v1';
@@ -15,7 +18,7 @@ export const STORAGE_KEY_SERMON_PAIR = 'sanctuary_voice_sermon_pair_v1';
 export function loadAppMode(): AppMode | null {
   try {
     const v = localStorage.getItem(STORAGE_KEY_APP_MODE);
-    return v === 'sermon' || v === 'talk' ? v : null;
+    return v === 'visit' || v === 'sermon' || v === 'talk' ? v : null;
   } catch {
     return 'sermon';
   }

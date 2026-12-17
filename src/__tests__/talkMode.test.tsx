@@ -135,14 +135,36 @@ describe('first launch and switching modes', () => {
     expect(localStorage.getItem(STORAGE_KEY_APP_MODE)).toBe('talk');
     expect(localStorage.getItem('sanctuary_voice_conversation_mode_v1')).toBe('1');
 
-    // ≡ → Mode → Listen to a sermon brings the sermon screen back.
+    // ≡ → Mode → Church brings the operator screen back.
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /Open menu/i }));
     });
     await act(async () => {
-      fireEvent.click(screen.getByRole('radio', { name: /Listen to a sermon/ }));
+      fireEvent.click(screen.getByRole('radio', { name: /Church/ }));
     });
     expect(screen.queryByRole('region', { name: /Person 1/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Start the service/ })).toBeInTheDocument();
     expect(screen.getAllByText('Pastor speaks').length).toBeGreaterThan(0);
+  });
+
+  it("I'm visiting a church: one simple screen in my language, no church tools", async () => {
+    await act(async () => {
+      render(<App />);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByText("I'm visiting a church"));
+    });
+    expect(localStorage.getItem(STORAGE_KEY_APP_MODE)).toBe('visit');
+    expect(screen.getByTestId('visit-mode')).toBeInTheDocument();
+    expect(screen.getByText('Does the church have a translation QR code?')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Start translating/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Bigger text' })).toBeInTheDocument();
+    // None of the operator's tools.
+    expect(screen.queryByRole('button', { name: /Start the service/ })).not.toBeInTheDocument();
+    expect(screen.queryByText('Save / Share')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Volume/ }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Slower' }));
+    expect(JSON.parse(localStorage.getItem('sanctuary_voice_speech_config_v1') || '{}').speechRate).toBe(0.85);
   });
 });

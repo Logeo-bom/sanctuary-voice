@@ -11,7 +11,7 @@ import {
   type ListenerSettings,
 } from '../../utils/listenerSettings';
 import { baseLang } from '../../i18n/listenerStrings';
-import { quickLanguages, languageLabel, stepsFor, type SetupStep } from './setupHelpers';
+import { languageQuestionElsewhere, quickLanguages, languageLabel, stepsFor, type SetupStep } from './setupHelpers';
 
 interface ListenerSetupProps {
   t: ListenerT;
@@ -69,7 +69,15 @@ export function ListenerSetup({ t, settings, updateSettings, onTestVoice, testin
     body = (
       <>
         {intro}
-        <h1 className="text-3xl font-bold leading-tight">{t('whichLanguage')}</h1>
+        <div>
+          <h1 className="text-3xl font-bold leading-tight">{t('whichLanguage')}</h1>
+          {/* The same question in the other languages, for phones set to a language the visitor doesn't read. */}
+          <ul className="mt-2 flex flex-col gap-0.5 text-lg text-slate-400 leading-snug" data-testid="language-question-others">
+            {languageQuestionElsewhere(settings.lang).map((q) => (
+              <li key={q}>{q}</li>
+            ))}
+          </ul>
+        </div>
         <div className="flex flex-col gap-3">
           {quickLanguages(settings.lang, browserLang).map((code) => {
             const { native, english } = languageLabel(code);

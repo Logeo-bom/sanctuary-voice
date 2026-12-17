@@ -63,7 +63,7 @@ budget alert on the project meanwhile.
 ```bash
 npm run dev            # local dev server
 npm run build          # tsc -b && vite build (type-check + production build)
-npm test               # vitest run (51 files, 368 tests at last count)
+npm test               # vitest run (51 files, 370 tests at last count)
 npm run lint           # oxlint (warnings only; keep it error-free)
 npm run android:sync   # build web + copy into the Android project
 ```
@@ -147,8 +147,18 @@ reliable across serverless instances — strongly recommended before using the Q
     says **Pastor speaks → I want it in** and the Speaker 1/2 buttons are hidden; they (and the
     "Speaker language → Translate to" labels) only appear with ≡ → Face-to-face ON.
   - **First launch asks "What do you want to do?"** (`src/components/ModeChooser.tsx`,
-    `src/utils/talkMode.ts`): **Listen to a sermon** or **Talk with someone**; remembered
-    (`sanctuary_voice_app_mode_v1`), switchable in ≡ → Mode. Quick Start only shows in sermon mode.
+    `src/utils/talkMode.ts`), in the phone's language, with three big choices (updated 2026-12-17):
+    **I'm visiting a church** (`appMode 'visit'`), **Talk with someone** (`'talk'`), **I run translation
+    for my church or event** (`'sermon'` = the operator app). Remembered (`sanctuary_voice_app_mode_v1`),
+    switchable in ≡ → Mode (Visiting · Talk · Church). Quick Start only shows in church mode.
+  - **"I'm visiting a church" = `VisitModeView`** (2026-12-17): for a church that doesn't use Sanctuary
+    Voice, so the visitor's own phone listens. Same big look as the QR page, in the visitor's language
+    (`useListenerStrings(target)`): two big language buttons (The pastor speaks [Detect automatically] /
+    I want it in), status in words, a "Does the church have a translation QR code? Scan it instead"
+    card + sit-near-a-speaker / pick-your-dialect tips, one big **Start translating / Stop**, and the
+    same A− · A+ · Volume · Help bar (Volume/Help reuse `SoundSheet`/`HelpSheet`; voice speed/volume
+    write the app's real `speechConfig`, text size/dim share the QR page's per-phone settings). None of
+    the church tools (Start the service, QR, cues, lyrics, Save/Share, listener count).
   - **Talk mode = split screen** (`src/components/TalkModeView.tsx`): phone flat between two people;
     bottom half = person 1, top half rotated 180° for person 2; each has their own language picker
     and Talk/Stop button and sees the whole conversation in their own language (`lineForLanguage`).
@@ -234,6 +244,8 @@ reliable across serverless instances — strongly recommended before using the Q
     lost my place (back to live), change language / hear-read, and an English **usher card**. Dim no
     longer greys the text. Screen wake lock on the visitor page. Settings migrate old saves
     (`textSize` → `textLevel`, old users skip setup). ~45 new labels hand-written in ceb/tl/es/ko/zh.
+    Step 1 also shows "Which language do you speak?" in every built-in language at once
+    (`languageQuestionElsewhere`), because many Bisaya/Tagalog speakers' phones are set to English.
     **Printable QR card** (`src/utils/qrCard.ts`, ≡ → Church QR → Make printable card): A6 PNG with
     church name, big QR, "scan here" in 6 languages, 3 picture steps, earphones tip. **Operator:**
     **Start the service** panel with a ready check (internet, visitors' QR, mic) replaces the empty

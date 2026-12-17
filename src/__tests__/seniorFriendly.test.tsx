@@ -4,7 +4,7 @@ import handler, { LISTENER_WINDOW_MS, tallyListeners, upstashStore } from '../..
 import { describeListeners } from '../utils/listenerCount';
 import { qrCardFileName, qrCardText, QR_CARD_SCAN_HERE } from '../utils/qrCard';
 import { EndServiceConfirm, StartServicePanel } from '../components/OperatorServicePanels';
-import { quickLanguages } from '../components/listener/setupHelpers';
+import { languageQuestionElsewhere, quickLanguages } from '../components/listener/setupHelpers';
 import { clampTextLevel, MAX_TEXT_LEVEL, voiceRateFor } from '../utils/listenerSettings';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -95,6 +95,15 @@ describe('visitor helpers and printable card', () => {
   it('offers the visitor their own language first, then the common ones', () => {
     expect(quickLanguages('ko', 'es-MX')).toEqual(['ko', 'es', 'en', 'ceb', 'tl', 'zh']);
     expect(quickLanguages('fil', undefined)[0]).toBe('tl');
+  });
+
+  it('asks "which language?" in the other built-in languages too', () => {
+    const others = languageQuestionElsewhere('en');
+    expect(others).toContain('Unsa nga pinulongan ang imong gisulti?');
+    expect(others).toContain('您说哪种语言？');
+    expect(others).not.toContain('Which language do you speak?');
+    expect(languageQuestionElsewhere('es')).toContain('Which language do you speak?');
+    expect(new Set(others).size).toBe(others.length);
   });
 
   it('text size and voice speed stay in safe ranges', () => {

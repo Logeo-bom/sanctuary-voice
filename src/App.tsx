@@ -106,6 +106,7 @@ import { SongLibraryModal } from './components/SongLibraryModal';
 import { LyricsControlBar } from './components/LyricsControlBar';
 import { buildLyricsPayload, loadSongs, saveSongs, type Song } from './utils/songLibrary';
 import { ModeChooser } from './components/ModeChooser';
+import { VisitModeView } from './components/VisitModeView';
 import {
   initialTalkLangs,
   loadAppMode,
@@ -1277,6 +1278,19 @@ export function App() {
   // --- New main screen: Speaker 1 / 2, Text / Audio / Both, Save / Share ---------------
   const outputMode: OutputMode = deriveOutputMode(speechConfig.enabled, captionsHidden);
 
+  const updateSpeechConfig = (partial: Partial<SpeechOutputConfig>) => {
+    setSpeechConfig((prev) => {
+      const updated = { ...prev, ...partial };
+      speechEngineRef.current?.updateConfig(partial);
+      try {
+        localStorage.setItem(STORAGE_KEY_SPEECH_CONFIG, JSON.stringify(updated));
+      } catch {
+        // Storage unavailable; the choice just won't persist.
+      }
+      return updated;
+    });
+  };
+
   const handleChangeOutputMode = (mode: OutputMode) => {
     const { audioEnabled, captionsHidden: hide } = outputModeSettings(mode);
     setCaptionsHidden(hide);
@@ -1356,7 +1370,7 @@ export function App() {
       applyTalkTurn(1, pair);
       // Talking needs the voice: the other person hears the translation from the phone.
       if (!speechConfig.enabled) handleChangeOutputMode('both');
-    } else if (mode === 'sermon' && appMode === 'talk') {
+    } else if (mode !== 'talk' && appMode === 'talk') {
       if (isListening) void toggleLiveMicrophone();
       setConversationModePersisted(false);
       const sermon = loadSermonPair();
@@ -2976,7 +2990,30 @@ export function App() {
           </button>
         </header>
 
-        {appMode === 'talk' ? (
+        {appMode === 'visit' ? (
+          <VisitModeView
+            languages={SUPPORTED_LANGUAGES}
+            sourceLang={speaker1SourceLang}
+            targetLang={targetLangCode}
+            onChangeSource={handleChangeSpeaker1Language}
+            onChangeTarget={handleChangeTargetLanguage}
+            isListening={isListening}
+            onToggleListening={() => void toggleLiveMicrophone()}
+            segments={visibleSegments}
+            outputMode={outputMode}
+            onChangeOutputMode={handleChangeOutputMode}
+            volume={speechConfig.volume}
+            slowVoice={speechConfig.speechRate < 1}
+            onChangeVoice={({ volume, slowVoice }) =>
+              updateSpeechConfig({
+                ...(volume !== undefined ? { volume } : {}),
+                ...(slowVoice !== undefined ? { speechRate: slowVoice ? 0.85 : 1.05 } : {}),
+              })
+            }
+            onTestVoice={(sentence) => speechEngineRef.current?.speakTranslation(sentence, targetLangRef.current, true, apiKeyRef.current)}
+            errorNotice={errorNotice}
+          />
+        ) : appMode === 'talk' ? (
           <TalkModeView
             pair={effectiveTalkLangs}
             languages={SUPPORTED_LANGUAGES}
@@ -4002,11 +4039,12 @@ export function App() {
         {/* ≡ Menu: every setting that used to crowd the main screen. */}
         <MenuSheet isOpen={isMenuOpen} onClose={() => setIsMenuOpen(false)}>
           <MenuSection title="Mode">
-            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800" role="radiogroup" aria-label="Mode">
+            <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800" role="radiogroup" aria-label="Mode">
               {(
                 [
-                  ['sermon', '🎧 Listen to a sermon'],
-                  ['talk', '💬 Talk with someone'],
+                  ['visit', '🎧 Visiting'],
+                  ['talk', '💬 Talk'],
+                  ['sermon', '⛪ Church'],
                 ] as const
               ).map(([mode, label]) => (
                 <button

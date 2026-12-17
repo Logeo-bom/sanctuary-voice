@@ -61,10 +61,14 @@ describe('cues and listener settings', () => {
     expect(isCueVisible(null, 0)).toBe(false);
   });
 
-  it('remembers my choices, dim by default', () => {
-    expect(loadListenerSettings('ko')).toMatchObject({ lang: 'ko', mode: 'both', dim: true });
-    saveListenerSettings({ lang: 'es', mode: 'audio', textSize: 'xl', dim: false, volume: 0.5 });
-    expect(loadListenerSettings('ko')).toEqual({ lang: 'es', mode: 'audio', textSize: 'xl', dim: false, volume: 0.5 });
+  it('remembers my choices, big text and dim by default', () => {
+    expect(loadListenerSettings('ko')).toMatchObject({ lang: 'ko', mode: 'both', dim: true, textLevel: 3, setupDone: false });
+    const mine = { lang: 'es', mode: 'audio' as const, textLevel: 5, dim: false, volume: 0.5, slowVoice: true, setupDone: true };
+    saveListenerSettings(mine);
+    expect(loadListenerSettings('ko')).toEqual(mine);
+    // A save from before the redesign keeps its size and skips the first-time steps.
+    localStorage.setItem(STORAGE_KEY_LISTENER, '{"lang":"es","mode":"text","textSize":"xl","dim":true,"volume":1}');
+    expect(loadListenerSettings('ko')).toMatchObject({ textLevel: 4, setupDone: true, slowVoice: false });
     localStorage.setItem(STORAGE_KEY_LISTENER, '{"mode":"loud","volume":9}');
     expect(loadListenerSettings('ko')).toMatchObject({ lang: 'ko', mode: 'both', volume: 1 });
   });
@@ -88,6 +92,9 @@ describe('cues and listener settings', () => {
 describe('ListenerCaptionView (the QR page)', () => {
   beforeEach(() => {
     localStorage.clear();
+    // jsdom has no audio playback.
+    HTMLMediaElement.prototype.play = vi.fn(() => Promise.resolve());
+    HTMLMediaElement.prototype.pause = vi.fn();
     globalThis.fetch = vi.fn(async (url: string) => {
       if (String(url).includes('/api/caption-relay')) {
         return new Response(
@@ -107,15 +114,75 @@ describe('ListenerCaptionView (the QR page)', () => {
     await act(async () => {
       render(<ListenerCaptionView sessionId="svc_1" defaultLangCode="es" translator={translator} />);
     });
-    // The page itself speaks the visitor's language (Spanish here).
-    expect(screen.getByText('Bienvenido 👋')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Probar voz/i })).toBeInTheDocument();
-
+    // First visit: one question per screen, in the visitor's language (Spanish here).
+    expect(screen.getByText('¿Qué idioma habla?')).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole('button', { name: /Español/ })[0]);
+    expect(screen.getByText('¿Cómo lo quiere?')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: /Leer/ }));
+    expect(screen.getByText('¿Se lee fácilmente?')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Más grande/ }));
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Comenzar/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Sí, así está bien/ }));
     });
     await waitFor(() => expect(screen.getByText('ES:Maayong buntag')).toBeInTheDocument());
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/🙏/));
-    expect(JSON.parse(localStorage.getItem(STORAGE_KEY_LISTENER)!).lang).toBe('es');
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY_LISTENER)!);
+    expect(saved).toMatchObject({ lang: 'es', mode: 'text', textLevel: 4, setupDone: true });
+    // Four big buttons are always at the bottom.
+    expect(screen.getByRole('button', { name: 'Letra más grande' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Ayuda/ })).toBeInTheDocument();
+    expect(screen.getByTestId('listener-status')).toHaveTextContent('Conectado');
+  });
+
+  it('next visit is one tap: Welcome back + Start', async () => {
+    saveListenerSettings({ lang: 'es', mode: 'text', textLevel: 3, dim: true, volume: 1, slowVoice: false, setupDone: true });
+    const translator = new ListenerTranslator(async (text) => `ES:${text}`);
+    await act(async () => {
+      render(<ListenerCaptionView sessionId="svc_1" translator={translator} />);
+    });
+    expect(screen.getByText('¡Bienvenido de nuevo!')).toBeInTheDocument();
+    expect(screen.getByText('Español')).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Comenzar/ }));
+    });
+    await waitFor(() => expect(screen.getByText('ES:Maayong buntag')).toBeInTheDocument());
+  });
+
+  it('Help: bigger text, change language, and a card to show an usher', async () => {
+    saveListenerSettings({ lang: 'es', mode: 'text', textLevel: 2, dim: true, volume: 1, slowVoice: false, setupDone: true });
+    await act(async () => {
+      render(<ListenerCaptionView sessionId="svc_1" churchName="Bethel" translator={new ListenerTranslator(async (x) => x)} />);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Comenzar/ }));
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Ayuda/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Las letras son muy pequeñas/ }));
+    expect(loadListenerSettings(null).textLevel).toBe(4);
+
+    fireEvent.click(screen.getByRole('button', { name: /Ayuda/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Mostrar a un ujier/ }));
+    expect(screen.getByText('Please help me with the translation')).toBeInTheDocument();
+    expect(screen.getByText(/Spanish/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }));
+
+    fireEvent.click(screen.getByRole('button', { name: /Ayuda/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Cambiar mi idioma/ }));
+    expect(screen.getByText('¿Qué idioma habla?')).toBeInTheDocument();
+  });
+
+  it('Volume sheet: louder / quieter and a slower voice are remembered', async () => {
+    saveListenerSettings({ lang: 'es', mode: 'text', textLevel: 3, dim: true, volume: 0.6, slowVoice: false, setupDone: true });
+    await act(async () => {
+      render(<ListenerCaptionView sessionId="svc_1" translator={new ListenerTranslator(async (x) => x)} />);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Comenzar/ }));
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Volumen/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /Escuchar y leer/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Más fuerte/ }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Más lenta' }));
+    expect(loadListenerSettings(null)).toMatchObject({ mode: 'both', volume: 0.8, slowVoice: true });
   });
 });

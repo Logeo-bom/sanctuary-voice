@@ -63,7 +63,7 @@ budget alert on the project meanwhile.
 ```bash
 npm run dev            # local dev server
 npm run build          # tsc -b && vite build (type-check + production build)
-npm test               # vitest run (50 files, 357 tests at last count)
+npm test               # vitest run (51 files, 368 tests at last count)
 npm run lint           # oxlint (warnings only; keep it error-free)
 npm run android:sync   # build web + copy into the Android project
 ```
@@ -222,12 +222,34 @@ reliable across serverless instances — strongly recommended before using the Q
     right-to-left. The language list shows each language in its own name. Operator app stays English.
     To add a hand-written language: add its block to `BUILT_IN_LISTENER_STRINGS` (a test checks every
     key and placeholder).
-  - **Caption relay storage (`api/caption-relay.ts`) — ACTION NEEDED for real use:** in-memory on a
+  - **Senior-friendly overhaul (2026-12-17) — "every age can use it".** Visitor QR page
+    (`ListenerCaptionView` + `src/components/listener/`): first visit is one question per screen
+    (`ListenerSetup`: language as big native-name buttons → Hear it / Read it / Hear and read →
+    "Can you hear the voice?" Yes/No with a 3-step sound fix → "Is this easy to read?" with a live
+    sample); later visits show **Welcome back** + one big Start (`setupDone`). Live screen: big
+    captions (default 32 px, 7 levels `TEXT_LEVEL_PX`, older lines step back), status in words
+    ("Connected · the pastor is speaking" / "Reconnecting · keep this page open"), and four fixed
+    bottom buttons **A− · A+ · Volume · Help**. Volume sheet = hear/read/both, louder/quieter, **slower
+    voice** (0.85×), test voice, dim. Help sheet = can't hear (fix steps + test), text too small (+2),
+    lost my place (back to live), change language / hear-read, and an English **usher card**. Dim no
+    longer greys the text. Screen wake lock on the visitor page. Settings migrate old saves
+    (`textSize` → `textLevel`, old users skip setup). ~45 new labels hand-written in ceb/tl/es/ko/zh.
+    **Printable QR card** (`src/utils/qrCard.ts`, ≡ → Church QR → Make printable card): A6 PNG with
+    church name, big QR, "scan here" in 6 languages, 3 picture steps, earphones tip. **Operator:**
+    **Start the service** panel with a ready check (internet, visitors' QR, mic) replaces the empty
+    screen in sermon mode; while live, **"N listening · Spanish 7 · Korean 5"** chip + **Show QR**
+    (full-screen QR for ushers); stopping mid-sermon asks **"End the service?"** first. Listener count:
+    visitor phones send an anonymous random id + language on each poll (`?listener=&lang=`), the relay
+    keeps them 60 s (Upstash sorted set `relay:<id>:listeners` / memory map), operator reads
+    `?stats=1` every 15 s. Real-person check: `SENIOR_TEST_GUIDE.md`.
+  - **Caption relay storage (`api/caption-relay.ts`) — ✅ DONE 2026-12-16:** Upstash Redis `sanctuary-voice-relay`
+    (Vercel Marketplace, Free plan, iad1) is connected to the project (`KV_REST_API_URL`/`KV_REST_API_TOKEN`);
+    verified with a two-phone test on mobile data. Background: in-memory on a
     serverless function only works when the operator and listeners hit the same warm instance, so
     listeners can randomly see nothing. The relay now uses **Upstash Redis** automatically when
     `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` (or Vercel's `KV_REST_API_URL` +
     `KV_REST_API_TOKEN` from the Upstash Marketplace integration) are set in Vercel; otherwise it falls
-    back to memory. Set this up (free tier is enough) before relying on the QR page.
+    back to memory.
   - **Church QR — same every week** (≡ → Share live captions; `src/components/ChurchQrModal.tsx`,
     `src/utils/churchChannel.ts`): creates a permanent `church_<14>` relay session id + church name,
     remembered on the operator phone; with it set, sharing (and the cue bar) is ON automatically on
@@ -275,8 +297,8 @@ reliable across serverless instances — strongly recommended before using the Q
 - `scripts/run-golden-benchmark.ts` (`npm run test:benchmark`) is a **placeholder** scaffold: it
   feeds ground truth back in, so it does not measure real recognition and is intentionally NOT a CI
   gate. Real accuracy needs a live field test. See the header comment in that file.
-- Test guides: `OFFLINE_FIELD_TEST.md` (offline check) and `SUNDAY_OPERATOR_CHECKLIST.md`
-  (run-the-phone checklist).
+- Test guides: `OFFLINE_FIELD_TEST.md` (offline check), `SUNDAY_OPERATOR_CHECKLIST.md`
+  (run-the-phone checklist) and `SENIOR_TEST_GUIDE.md` (watch older visitors use the QR page).
 
 ### Key-leak incident recovery — Chirp ✅ FIXED, Gemini ⏳ pending billing (updated 2026-12-09)
 

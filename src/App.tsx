@@ -92,10 +92,13 @@ import {
   publishCaptionCue,
   publishCaptionLyrics,
   publishChurchInfo,
+  fetchListenerStats,
   type CueKind,
+  type ListenerStats,
 } from './services/captionRelayClient';
 import { OperatorCueBar } from './components/OperatorCueBar';
 import { ChurchQrModal } from './components/ChurchQrModal';
+import { EndServiceConfirm, FullScreenQr, ListenersChip, StartServicePanel } from './components/OperatorServicePanels';
 import { ChurchInfoModal } from './components/ChurchInfoModal';
 import { emptyChurchInfo, hasChurchInfo, loadChurchInfo, saveChurchInfo, type ChurchInfo } from './utils/churchInfo';
 import { TalkModeView } from './components/TalkModeView';
@@ -547,6 +550,9 @@ export function App() {
   // automatically, so the printed code works every Sunday with no extra taps.
   const [churchChannel, setChurchChannel] = useState<ChurchChannel | null>(() => loadChurchChannel());
   const [isChurchQrOpen, setIsChurchQrOpen] = useState<boolean>(false);
+  const [listenerStats, setListenerStats] = useState<ListenerStats | null>(null);
+  const [isBigQrOpen, setIsBigQrOpen] = useState<boolean>(false);
+  const [isEndConfirmOpen, setIsEndConfirmOpen] = useState<boolean>(false);
   // Welcome card + announcements for visitors on the church QR page (≡ → Welcome & announcements).
   const [churchInfo, setChurchInfo] = useState<ChurchInfo | null>(() => loadChurchInfo());
   const [isChurchInfoOpen, setIsChurchInfoOpen] = useState<boolean>(false);
@@ -1439,6 +1445,22 @@ export function App() {
   }, [isListening, segments.length]);
 
   const transcriptLineCount = useMemo(() => transcriptSegments(segments).length, [segments]);
+
+  // How many visitor phones are following (anonymous count), refreshed while the service runs.
+  useEffect(() => {
+    if (!captionShareSessionId || !isListening) return;
+    let cancelled = false;
+    const load = () =>
+      void fetchListenerStats(captionShareSessionId).then((stats) => {
+        if (!cancelled && stats) setListenerStats(stats);
+      });
+    load();
+    const id = window.setInterval(load, 15000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [captionShareSessionId, isListening]);
 
   const buildTranscriptText = (includeOriginal: boolean) =>
     buildSermonTranscript(segments, {
@@ -3466,6 +3488,7 @@ export function App() {
         {/* Operator cues: only while captions are being shared with listeners' phones / TV. */}
         {captionShareSessionId && !isFocusMode && (
           <div className="px-3 pt-2 shrink-0 space-y-2">
+            {isListening && <ListenersChip stats={listenerStats} onShowQr={() => setIsBigQrOpen(true)} />}
             <OperatorCueBar
               active={activeCue}
               onSelect={(cue) => {
@@ -3730,6 +3753,15 @@ export function App() {
                 Show the text too
               </button>
             </div>
+          ) : visibleSegments.length === 0 && !isListening && !conversationMode ? (
+            <StartServicePanel
+              connectionMode={connectionMode}
+              churchName={churchChannel && captionShareSessionId === churchChannel.id ? churchChannel.name || null : null}
+              sharingOn={Boolean(captionShareSessionId)}
+              audioSource={audioConfig.audioSource ?? 'mic'}
+              onStart={() => void toggleLiveMicrophone()}
+              onSetUpQr={() => setIsChurchQrOpen(true)}
+            />
           ) : visibleSegments.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-center px-6 space-y-3">
               <div
@@ -3896,7 +3928,11 @@ export function App() {
             <div className="flex flex-col items-center">
               <button
                 type="button"
-                onClick={toggleLiveMicrophone}
+                onClick={() => {
+                  // Mid-sermon, a stray tap shouldn't cut off every visitor: ask first.
+                  if (isListening && !conversationMode && transcriptLineCount > 0) setIsEndConfirmOpen(true);
+                  else void toggleLiveMicrophone();
+                }}
                 className={`w-16 h-16 rounded-full flex items-center justify-center shadow-xl transition transform active:scale-95 cursor-pointer relative ${
                   isListening
                     ? 'bg-rose-500 text-slate-950 shadow-rose-500/30'
@@ -4485,6 +4521,29 @@ export function App() {
           }}
         />
 
+        {isBigQrOpen && captionShareSessionId && (
+          <FullScreenQr
+            url={
+              churchChannel && captionShareSessionId === churchChannel.id
+                ? buildChurchQrUrl(churchChannel)
+                : buildListenerShareUrl(captionShareSessionId, targetLangCode)
+            }
+            churchName={churchChannel && captionShareSessionId === churchChannel.id ? churchChannel.name || null : null}
+            onClose={() => setIsBigQrOpen(false)}
+          />
+        )}
+
+        {isEndConfirmOpen && (
+          <EndServiceConfirm
+            visitors={listenerStats?.total ?? 0}
+            onKeepGoing={() => setIsEndConfirmOpen(false)}
+            onEnd={() => {
+              setIsEndConfirmOpen(false);
+              if (isListening) void toggleLiveMicrophone();
+            }}
+          />
+        )}
+
         {/* QR-Code Live Caption Share Modal */}
         {isShareQrOpen && captionShareSessionId && (
           <CaptionShareQR
@@ -4615,7 +4674,7 @@ export function App() {
                   <>Set <span className="font-semibold text-sky-300">Pastor speaks</span> to the pastor's language (e.g. Cebuano), or leave it on Auto-Detect. The app translates only the pastor's voice.</>,
                   <>Set <span className="font-semibold text-sky-300">I want it in</span> to the language you need, then pick <span className="font-semibold text-sky-300">Text</span>, <span className="font-semibold text-sky-300">Audio</span> (earphones) or <span className="font-semibold text-sky-300">Both</span>.</>,
                   <>Place the phone where it clearly hears the PA. If captions are faint, raise <span className="font-semibold text-sky-300">Distance Boost</span>.</>,
-                  <>Tap the <span className="font-semibold text-sky-300">microphone</span> to start. Captions appear in a second or two. Afterwards, tap <span className="font-semibold text-sky-300">Save / Share</span> to keep the transcript. More options are under <span className="font-semibold text-sky-300">≡</span>.</>,
+                  <>Tap <span className="font-semibold text-sky-300">Start the service</span> (or the microphone) to start. Captions appear in a second or two. Afterwards, tap <span className="font-semibold text-sky-300">Save / Share</span> to keep the transcript. More options are under <span className="font-semibold text-sky-300">≡</span>.</>,
                 ].map((step, i) => (
                   <li key={i} className="flex gap-3 text-[13px] leading-snug text-slate-200">
                     <span className="shrink-0 w-6 h-6 rounded-full bg-sky-500 text-slate-950 font-bold text-xs flex items-center justify-center">

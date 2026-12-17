@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Copy, Download, Church, Share2, X } from 'lucide-react';
+import { Check, Copy, Download, Church, Printer, Share2, X } from 'lucide-react';
 import QRCode from 'qrcode';
 import { buildChurchQrUrl, type ChurchChannel } from '../utils/churchChannel';
 import { canDownloadFile, canShareText, shareText } from '../utils/shareText';
+import { drawQrCard, qrCardFileName } from '../utils/qrCard';
 
 /**
  * ≡ → Church QR: create the church's permanent QR once, then print it. The same code works every
@@ -24,6 +25,27 @@ export function ChurchQrModal({
   const [name, setName] = useState(channel?.name ?? '');
   const [copied, setCopied] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [card, setCard] = useState<string | null>(null);
+  const [cardError, setCardError] = useState(false);
+
+  const makeCard = async () => {
+    setCardError(false);
+    try {
+      setCard(await drawQrCard(document.createElement('canvas'), url, channel?.name));
+    } catch {
+      setCardError(true);
+    }
+  };
+
+  const downloadCard = () => {
+    if (!card) return;
+    const a = document.createElement('a');
+    a.href = card;
+    a.download = qrCardFileName(channel?.name);
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  };
   const url = channel ? buildChurchQrUrl(channel) : '';
 
   useEffect(() => {
@@ -107,6 +129,38 @@ export function ChurchQrModal({
               <div className="text-[11px] text-slate-400 text-center">
                 Scan to follow the service in your language · no app needed
               </div>
+            </div>
+            <div className="rounded-xl bg-slate-950/60 border border-slate-800 p-3 space-y-2">
+              <div className="text-xs font-semibold text-slate-200">Printable card for visitors</div>
+              <p className="text-[11px] text-slate-400">
+                Big QR + three picture steps + &ldquo;scan here&rdquo; in English, Spanish, Bisaya, Tagalog, Korean and
+                Chinese. Print it for the door, the pews or the bulletin.
+              </p>
+              {card ? (
+                <>
+                  <img src={card} alt="Printable translation card" data-testid="qr-card" className="w-full rounded-lg border border-slate-700" />
+                  {canDownloadFile() ? (
+                    <button
+                      type="button"
+                      onClick={downloadCard}
+                      className="w-full h-10 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Download size={14} /> Download card to print
+                    </button>
+                  ) : (
+                    <p className="text-[11px] text-slate-400">Press and hold the picture to save it, then print it.</p>
+                  )}
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void makeCard()}
+                  className="w-full h-10 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Printer size={14} /> Make printable card
+                </button>
+              )}
+              {cardError && <p className="text-[11px] text-rose-300">Couldn&apos;t draw the card on this device. Use the QR image instead.</p>}
             </div>
             <div className="grid gap-2">
               {canDownloadFile() && (

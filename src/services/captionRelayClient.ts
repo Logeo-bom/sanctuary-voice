@@ -167,6 +167,7 @@ export class CaptionListenerPoller {
   private onLyrics?: (lyrics: RelayLyrics | null) => void;
   private onInfo?: (info: RelayChurchInfo | null) => void;
   private sinceTimestamp = 0;
+  private listener: { id: string; lang: string } | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
   private consecutiveFailures = 0;
   private connectionDown = false;
@@ -192,6 +193,11 @@ export class CaptionListenerPoller {
     this.onCue = onCue;
     this.onLyrics = onLyrics;
     this.onInfo = onInfo;
+  }
+
+  /** A visitor's phone: count it in the operator's "N listening" (anonymous random id + language). */
+  setListener(id: string, lang: string): void {
+    this.listener = { id, lang };
   }
 
   start(): void {
@@ -225,7 +231,11 @@ export class CaptionListenerPoller {
   private async poll(): Promise<void> {
     try {
       const res = await fetch(
-        `${apiUrl(RELAY_ENDPOINT)}?sessionId=${encodeURIComponent(this.sessionId)}&since=${this.sinceTimestamp}`
+        `${apiUrl(RELAY_ENDPOINT)}?sessionId=${encodeURIComponent(this.sessionId)}&since=${this.sinceTimestamp}${
+          this.listener
+            ? `&listener=${encodeURIComponent(this.listener.id)}&lang=${encodeURIComponent(this.listener.lang)}`
+            : ''
+        }`
       );
       if (!res.ok) {
         // Server reached but errored — the listener still isn't getting captions, so count it.
@@ -248,4 +258,26 @@ export class CaptionListenerPoller {
       this.registerFailure();
     }
   }
+}
+
+export interface ListenerStats {
+  total: number;
+  byLanguage: Record<string, number>;
+}
+
+/** Operator: how many visitor phones are following this session right now (last minute). */
+export async function fetchListenerStats(sessionId: string): Promise<ListenerStats | null> {
+  try {
+    const res = await fetch(`${apiUrl(RELAY_ENDPOINT)}?sessionId=${encodeURIComponent(sessionId)}&stats=1`);
+    if (!res.ok) return null;
+    const data = (await res.json()) as Partial<ListenerStats>;
+    return typeof data.total === 'number' ? { total: data.total, byLanguage: data.byLanguage || {} } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A random, anonymous id for this page load (not stored, not linked to anything). */
+export function newListenerId(): string {
+  return Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10);
 }

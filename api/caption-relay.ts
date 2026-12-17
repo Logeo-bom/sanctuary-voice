@@ -66,6 +66,22 @@ export interface RelayChurchInfo {
 export const INFO_TTL_SECONDS = 30 * 24 * 60 * 60;
 
 export const MAX_SEGMENTS_PER_SESSION = 40;
+// A visitor's phone checks in every time it polls (~every 1.5 s). Anyone heard from in the last
+// minute counts as "listening" on the operator's screen. No names, no phone ids beyond a random
+// per-page token, and nothing is kept longer than a few minutes.
+export const LISTENER_WINDOW_MS = 60 * 1000;
+const LISTENER_ID_RE = /^[a-z0-9]{6,32}$/i;
+
+export interface ListenerStats {
+  total: number;
+  byLanguage: Record<string, number>;
+}
+
+export function tallyListeners(entries: { lang: string }[]): ListenerStats {
+  const byLanguage: Record<string, number> = {};
+  for (const e of entries) byLanguage[e.lang] = (byLanguage[e.lang] || 0) + 1;
+  return { total: entries.length, byLanguage };
+}
 // A permanent church QR reuses one session id every week. Only serve what was said recently, so a
 // visitor scanning it on Wednesday (or at the next service) never sees last Sunday's sermon.
 export const SERVICE_WINDOW_MS = 4 * 60 * 60 * 1000;
@@ -78,6 +94,8 @@ export interface RelayStore {
   setLyrics(sessionId: string, lyrics: RelayLyrics | null): Promise<void>;
   setInfo(sessionId: string, info: RelayChurchInfo | null): Promise<void>;
   getInfo(sessionId: string): Promise<RelayChurchInfo | null>;
+  touchListener(sessionId: string, listenerId: string, lang: string): Promise<void>;
+  listenerStats(sessionId: string): Promise<ListenerStats>;
   read(
     sessionId: string
   ): Promise<{ segments: RelaySegment[]; cue: RelayCue | null; lyrics: RelayLyrics | null; active: boolean }>;
@@ -93,6 +111,8 @@ interface MemorySession {
 const memorySessions = new Map<string, MemorySession>();
 // Church info outlives a service, so it's kept apart from the 6-hour session pruning.
 const memoryInfo = new Map<string, RelayChurchInfo>();
+// sessionId → listenerId → { lang, at }
+const memoryListeners = new Map<string, Map<string, { lang: string; at: number }>>();
 
 export const memoryStore: RelayStore = {
   async append(sessionId, segment) {
@@ -117,6 +137,18 @@ export const memoryStore: RelayStore = {
   },
   async getInfo(sessionId) {
     return memoryInfo.get(sessionId) ?? null;
+  },
+  async touchListener(sessionId, listenerId, lang) {
+    const m = memoryListeners.get(sessionId) || new Map();
+    m.set(listenerId, { lang, at: Date.now() });
+    memoryListeners.set(sessionId, m);
+  },
+  async listenerStats(sessionId) {
+    const m = memoryListeners.get(sessionId);
+    if (!m) return { total: 0, byLanguage: {} };
+    const cutoff = Date.now() - LISTENER_WINDOW_MS;
+    for (const [id, v] of m.entries()) if (v.at < cutoff) m.delete(id);
+    return tallyListeners([...m.values()]);
   },
   async setLyrics(sessionId, lyrics) {
     prune();
@@ -156,6 +188,7 @@ export function upstashStore(baseUrl: string, token: string, fetchImpl: typeof f
   const cueKey = (id: string) => `relay:${id}:cue`;
   const lyricsKey = (id: string) => `relay:${id}:lyrics`;
   const infoKey = (id: string) => `relay:${id}:info`;
+  const listenersKey = (id: string) => `relay:${id}:listeners`;
 
   return {
     async append(sessionId, segment) {
@@ -193,6 +226,30 @@ export function upstashStore(baseUrl: string, token: string, fetchImpl: typeof f
     },
     async setLyrics(sessionId, lyrics) {
       await pipeline([['SET', lyricsKey(sessionId), JSON.stringify(lyrics), 'EX', SESSION_TTL_SECONDS]]);
+    },
+    async touchListener(sessionId, listenerId, lang) {
+      const now = Date.now();
+      // Member = "<id>|<lang>"; score = last seen. Old members are trimmed on every check-in.
+      await pipeline([
+        ['ZADD', listenersKey(sessionId), now, `${listenerId}|${lang}`],
+        ['ZREMRANGEBYSCORE', listenersKey(sessionId), 0, now - LISTENER_WINDOW_MS],
+        ['EXPIRE', listenersKey(sessionId), 600],
+      ]);
+    },
+    async listenerStats(sessionId) {
+      const now = Date.now();
+      const out = await pipeline([
+        ['ZREMRANGEBYSCORE', listenersKey(sessionId), 0, now - LISTENER_WINDOW_MS],
+        ['ZRANGE', listenersKey(sessionId), 0, -1],
+      ]);
+      const members = Array.isArray(out[1]?.result) ? (out[1].result as string[]) : [];
+      // A listener who switched language mid-service appears twice; count each id once (latest wins).
+      const byId = new Map<string, string>();
+      for (const m of members) {
+        const [id, lang] = m.split('|');
+        if (id) byId.set(id, lang || 'unknown');
+      }
+      return tallyListeners([...byId.values()].map((lang) => ({ lang })));
     },
     async read(sessionId) {
       const out = await pipeline([
@@ -356,6 +413,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     if (req.method === 'GET') {
+      // Operator: how many phones are following right now?
+      if (req.query?.stats === '1') {
+        return res.status(200).json(await store.listenerStats(sessionId));
+      }
+      // A visitor's phone checking in. Never let counting break the captions.
+      const listenerId = typeof req.query?.listener === 'string' ? req.query.listener : '';
+      const listenerLang = cleanCode(req.query?.lang);
+      if (listenerId && LISTENER_ID_RE.test(listenerId) && listenerLang) {
+        await store.touchListener(sessionId, listenerId, listenerLang).catch(() => {});
+      }
       const since = Number(req.query?.since || 0);
       const [{ segments, cue, lyrics, active }, info] = await Promise.all([
         store.read(sessionId),

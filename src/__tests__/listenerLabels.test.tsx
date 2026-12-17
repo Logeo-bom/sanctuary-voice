@@ -65,8 +65,9 @@ describe('visitor page labels', () => {
       render(<ListenerCaptionView sessionId="svc_1" defaultLangCode="ko" churchName="Bethel" translator={new ListenerTranslator(vi.fn())} />);
     });
     expect(screen.getByText('Bethel에 오신 것을 환영합니다 👋')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /시작/ })).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: /텍스트/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /받을 언어: 한국어/ })).toBeInTheDocument();
+    expect(screen.getByText('어떤 언어를 사용하시나요?')).toBeInTheDocument();
+    // Languages are shown in their own name; Korean is the first big button.
+    expect(screen.getAllByRole('button', { name: /한국어/ }).length).toBeGreaterThan(0);
+    expect(screen.getByText('4단계 중 1단계')).toBeInTheDocument();
   });
 });

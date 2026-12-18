@@ -3962,6 +3962,17 @@ export function App() {
                 <button
                   type="button"
                   onClick={() => {
+                    setSegments([]);
+                    setShowEndOfServicePrompt(false);
+                  }}
+                  className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs cursor-pointer"
+                  aria-label="Clear sermon transcript for a new session"
+                >
+                  Clear
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
                     setIsSaveShareOpen(true);
                     setShowEndOfServicePrompt(false);
                   }}

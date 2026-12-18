@@ -43,6 +43,7 @@ export function SongLibraryModal({
   onClose: () => void;
 }) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [search, setSearch] = useState('');
   const [draft, setDraft] = useState<Draft | null>(songs.length === 0 ? emptyDraft(defaultLang) : null);
 
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -218,7 +219,19 @@ export function SongLibraryModal({
           </div>
         ) : (
           <div className="p-4 space-y-2">
-            {songs.map((song) => (
+            {songs.length > 3 && (
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search songs..."
+                aria-label="Search songs"
+                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 focus:border-violet-400 outline-none text-sm text-white"
+              />
+            )}
+            {songs
+              .filter((song) => !search.trim() || song.title.toLowerCase().includes(search.trim().toLowerCase()))
+              .map((song) => (
               <div key={song.id} className="flex items-center gap-2 rounded-xl border border-slate-800 bg-slate-950/50 px-3 py-2">
                 <div className="flex-1 min-w-0">
                   <div className="text-sm font-semibold text-white truncate">{song.title}</div>

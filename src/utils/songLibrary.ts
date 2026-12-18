@@ -100,3 +100,74 @@ export function churchLyricsFor(lyrics: RelayLyrics, lang: string): { text: stri
   const match = Object.entries(lyrics.translations).find(([code]) => base(code) === base(lang));
   return match ? { text: match[1], source: 'church' } : null;
 }
+
+/**
+ * Parse a ChordPro (.pro/.cho/.chopro) or plain-text (.txt) lyric file.
+ * Extracts `{title: ...}` / `{t: ...}` if present, strips chord brackets `[G]`,
+ * and splits stanzas on blank lines or ChordPro section boundaries.
+ */
+export function parseChordProOrText(
+  rawText: string,
+  fallbackTitle = 'Imported Song',
+): { title: string; stanzas: string[] } {
+  let title = fallbackTitle.replace(/\.[^.]+$/, '').trim() || 'Imported Song';
+  const cleanedLines: string[] = [];
+
+  for (const rawLine of rawText.replace(/\r\n/g, '\n').split('\n')) {
+    const trimmed = rawLine.trim();
+    const titleMatch = trimmed.match(/^\{(?:title|t)\s*:\s*(.+?)\}$/i);
+    if (titleMatch) {
+      const extracted = titleMatch[1].trim();
+      if (extracted) title = extracted;
+      continue;
+    }
+    if (/^\{(?:start_of_|end_of_|so[vcb]|eo[vcb])[^}]*\}$/i.test(trimmed)) {
+      cleanedLines.push('');
+      continue;
+    }
+    if (/^\{[^}]+\}$/.test(trimmed)) {
+      continue;
+    }
+    // Strip inline chords like [G], [Em7], [C/E] and normalize spaces.
+    const noChords = rawLine.replace(/\[[^\]]+\]/g, '').replace(/[ \t]{2,}/g, ' ').trim();
+    cleanedLines.push(noChords);
+  }
+
+  return {
+    title,
+    stanzas: parseStanzas(cleanedLines.join('\n')),
+  };
+}
+
+/** Built-in public-domain hymns ready for one-tap import. */
+export const PUBLIC_DOMAIN_HYMNS: Array<{ title: string; lang: string; stanzas: string[] }> = [
+  {
+    title: 'Amazing Grace',
+    lang: 'en',
+    stanzas: [
+      'Amazing grace! How sweet the sound\nThat saved a wretch like me!\nI once was lost, but now am found;\nWas blind, but now I see.',
+      "'Twas grace that taught my heart to fear,\nAnd grace my fears relieved;\nHow precious did that grace appear\nThe hour I first believed.",
+      'Through many dangers, toils, and snares,\nI have already come;\n\'Tis grace hath brought me safe thus far,\nAnd grace will lead me home.',
+      "When we've been there ten thousand years,\nBright shining as the sun,\nWe've no less days to sing God's praise\nThan when we'd first begun.",
+    ],
+  },
+  {
+    title: 'Holy, Holy, Holy',
+    lang: 'en',
+    stanzas: [
+      'Holy, holy, holy! Lord God Almighty!\nEarly in the morning our song shall rise to Thee;\nHoly, holy, holy, merciful and mighty!\nGod in three Persons, blessed Trinity!',
+      'Holy, holy, holy! All the saints adore Thee,\nCasting down their golden crowns around the glassy sea;\nCherubim and seraphim falling down before Thee,\nWho wert, and art, and evermore shalt be.',
+      'Holy, holy, holy! Lord God Almighty!\nAll Thy works shall praise Thy name, in earth, and sky, and sea;\nHoly, holy, holy; merciful and mighty!\nGod in three Persons, blessed Trinity!',
+    ],
+  },
+  {
+    title: 'It Is Well With My Soul',
+    lang: 'en',
+    stanzas: [
+      'When peace, like a river, attendeth my way,\nWhen sorrows like sea billows roll;\nWhatever my lot, Thou hast taught me to say,\nIt is well, it is well with my soul.',
+      'It is well with my soul,\nIt is well, it is well with my soul.',
+      'My sin, oh, the bliss of this glorious thought!\nMy sin, not in part but the whole,\nIs nailed to the cross, and I bear it no more,\nPraise the Lord, praise the Lord, O my soul!',
+      'And Lord, haste the day when my faith shall be sight,\nThe clouds be rolled back as a scroll;\nThe trump shall resound, and the Lord shall descend,\nEven so, it is well with my soul.',
+    ],
+  },
+];

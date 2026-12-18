@@ -1,8 +1,15 @@
-import { useState } from 'react';
-import { Music, Pencil, Play, Plus, Trash2, X } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { BookOpen, Music, Pencil, Play, Plus, Trash2, Upload, X } from 'lucide-react';
 import type { LanguageOption } from '../types/translator';
 import { LanguagePicker } from './LanguagePicker';
-import { createSongId, parseStanzas, stanzasToText, type Song } from '../utils/songLibrary';
+import {
+  createSongId,
+  parseChordProOrText,
+  parseStanzas,
+  PUBLIC_DOMAIN_HYMNS,
+  stanzasToText,
+  type Song,
+} from '../utils/songLibrary';
 
 interface Draft {
   id: string | null;
@@ -35,7 +42,37 @@ export function SongLibraryModal({
   onShow: (song: Song) => void;
   onClose: () => void;
 }) {
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [draft, setDraft] = useState<Draft | null>(songs.length === 0 ? emptyDraft(defaultLang) : null);
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const raw = await file.text();
+    const parsed = parseChordProOrText(raw, file.name);
+    setDraft({
+      id: null,
+      title: parsed.title,
+      lang: defaultLang,
+      lyrics: stanzasToText(parsed.stanzas),
+      translations: [],
+    });
+  };
+
+  const addPublicDomainHymns = () => {
+    const existing = new Set(songs.map((s) => s.title.trim().toLowerCase()));
+    for (const hymn of PUBLIC_DOMAIN_HYMNS) {
+      if (existing.has(hymn.title.toLowerCase())) continue;
+      onSave({
+        id: createSongId(),
+        title: hymn.title,
+        lang: hymn.lang,
+        stanzas: hymn.stanzas,
+        translations: {},
+      });
+    }
+  };
   const stanzaCount = draft ? parseStanzas(draft.lyrics).length : 0;
 
   const edit = (song: Song) =>
@@ -220,6 +257,29 @@ export function SongLibraryModal({
             >
               <Plus className="w-4 h-4" /> Add a song
             </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".txt,.pro,.cho,.chopro"
+              onChange={handleImportFile}
+              className="hidden"
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="py-2 px-3 rounded-xl bg-slate-800/80 hover:bg-slate-800 border border-slate-700/70 text-xs font-semibold text-slate-200 flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5 text-violet-300" /> Import .pro / .txt
+              </button>
+              <button
+                type="button"
+                onClick={addPublicDomainHymns}
+                className="py-2 px-3 rounded-xl bg-slate-800/80 hover:bg-slate-800 border border-slate-700/70 text-xs font-semibold text-slate-200 flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <BookOpen className="w-3.5 h-3.5 text-emerald-300" /> Public Domain Hymns
+              </button>
+            </div>
           </div>
         )}
       </div>

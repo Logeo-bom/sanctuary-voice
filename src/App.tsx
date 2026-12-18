@@ -1156,6 +1156,9 @@ export function App() {
     localStorage.setItem(STORAGE_KEY_SOURCE_LANG, newLangCode);
     speaker1LangRef.current = newLangCode;
     audioEngineRef.current?.setSourceLanguageHint(newLangCode);
+    if (isChirpOnlyLanguage(newLangCode)) {
+      setErrorNotice((prev) => (prev && prev.toLowerCase().includes('deepgram') ? null : prev));
+    }
 
     // If live WebSocket is running, seamlessly reconnect with the new language (raw PCM needs no mic restart)
     if (deepgramWsRef.current && isListening) {

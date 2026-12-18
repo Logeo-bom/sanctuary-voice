@@ -66,6 +66,7 @@ import {
 } from './services/googleChirpTranslator';
 import { ChirpAccessCodePrompt } from './components/ChirpAccessCode';
 import { isChirpOnlyLanguage } from './constants/chirpLanguages';
+import { castUrlToScreen } from './utils/castToScreen';
 import { isNearDuplicateFragment } from './utils/transcriptUtils';
 import { BrowserLiveSpeechFallback } from './services/browserLiveFallback';
 import {
@@ -4645,6 +4646,18 @@ export function App() {
                 className="flex-1 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-semibold text-[11px] hover:bg-emerald-500/25 transition cursor-pointer"
               >
                 Share
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const result = await castUrlToScreen(obsOverlayUrl);
+                  if (result === 'unsupported') {
+                    setErrorNotice('Wireless Cast requires Chrome — tap Copy or Share to open this link on your TV browser.');
+                  }
+                }}
+                className="flex-1 py-1.5 rounded-lg bg-purple-500/15 border border-purple-500/40 text-purple-300 font-semibold text-[11px] hover:bg-purple-500/25 transition cursor-pointer"
+              >
+                Cast TV
               </button>
               <button
                 type="button"

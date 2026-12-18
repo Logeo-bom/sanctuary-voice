@@ -57,7 +57,7 @@ describe('New main screen (Bard 2026-12-15 layout)', () => {
       render(<App />);
     });
     expect(screen.getByText(/Detecting the language/i)).toBeInTheDocument();
-    expect(screen.getByText(/Cebuano or a dialect\? Pick it/i)).toBeInTheDocument();
+    expect(screen.getByText(/Speaking a local dialect\? Pick it/i)).toBeInTheDocument();
   });
 
   it('keeps Save / Share disabled until there is something to save', async () => {

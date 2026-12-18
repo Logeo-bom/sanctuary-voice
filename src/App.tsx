@@ -3162,8 +3162,7 @@ export function App() {
 
             {speaker1SourceLang === 'auto' && (
               <p className="text-[10px] text-amber-300/90 leading-tight">
-                Cebuano or a dialect? Pick it from the list — it can't be auto-detected. Tagalog, Korean
-                and Chinese are also more accurate when picked.
+                Speaking a local dialect? Pick it from the list above for best accuracy.
               </p>
             )}
 

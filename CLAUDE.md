@@ -79,12 +79,11 @@ cd android && ./gradlew assembleDebug
 Debug builds are named `sanctuaryvoicetest.apk` on purpose (set in `android/app/build.gradle`) for
 team testing before any Play Store release. Remove that block before a Play Store release.
 
-**Shared debug signing key (2026-12-18):** every team APK is signed with ONE shared debug key so
-builds from any source install over each other without uninstalling. GitHub Actions decodes it from
-the repo secret `DEBUG_KEYSTORE_BASE64` (set in BOTH repos) into `~/.android/debug.keystore`; each
-team laptop keeps the same file at `~/.android/debug.keystore` (Windows:
-`C:\Users\<name>\.android\debug.keystore`). SHA-256 fingerprint starts `5F:33:B1:F9`. Never commit the
-keystore. Debug/testing only — the Play Store release key is separate.
+**Shared debug signing key (2026-12-18):** team APKs are built only on the company MacBook or by
+GitHub Actions, and both sign with the SAME debug key (the MacBook's `~/.android/debug.keystore`), so
+builds install over each other without uninstalling. GitHub Actions decodes it from the repo secret
+`DEBUG_KEYSTORE_BASE64` (set in BOTH repos). SHA-256 fingerprint starts `5F:33:B1:F9`. Never commit
+the keystore. Debug/testing only — the Play Store release key is separate.
 
 ## Conventions (important)
 

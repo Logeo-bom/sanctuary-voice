@@ -48,8 +48,8 @@ jobs:
       - name: Build web assets and sync to Android
         run: npm run android:sync
 
-      # Sign with the team's shared debug key so every APK — from Actions or any team laptop with the
-      # same ~/.android/debug.keystore — has the same signature and installs over the previous one.
+      # Sign with the same debug key as the company MacBook so every APK — from Actions or the
+      # MacBook — has the same signature and installs over the previous one.
       # Reads repo secret DEBUG_KEYSTORE_BASE64 (or ANDROID_DEBUG_KEYSTORE_BASE64). The check lives in
       # the script because GitHub doesn't allow `secrets.` in a step's `if:`. Without a secret, Gradle
       # falls back to a throwaway key (the APK still builds, but phones must uninstall before updating).

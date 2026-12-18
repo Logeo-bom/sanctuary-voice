@@ -1,4 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { guard } from './_guard';
 
 // "Service Companion" AI summary. The take-home recap previously just quoted the longest caption
 // lines verbatim, which reads as disconnected fragments (and turns to nonsense when the transcript
@@ -69,13 +70,8 @@ export function sanitizeHighlights(raw: unknown): string[] {
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Cache-Control', 'no-store');
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-gemini-key');
-
-  if (req.method === 'OPTIONS') {
-    return res.status(204).end();
-  }
+  // CORS for our own app only + per-IP and daily limits (see api/_guard.ts).
+  if (await guard(req, res, 'summarize', { methods: 'POST, OPTIONS', headers: 'Content-Type, Authorization, x-gemini-key' })) return;
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
     return res.status(405).json({ error: 'Method not allowed' });

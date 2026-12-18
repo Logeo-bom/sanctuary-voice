@@ -284,10 +284,81 @@ export function upstashStore(baseUrl: string, token: string, fetchImpl: typeof f
   };
 }
 
+// --- Read cache (keeps the Upstash bill/quota small) ------------------------------------------
+// Every visitor phone polls every 1.5 s. Without a cache that's ~4 storage commands per poll per
+// phone — about 25,000 commands per visitor per 90-minute service, so 20–30 visitors would use the
+// whole Upstash free plan (500k/month) in one Sunday. Phones that land on the same server instance
+// now share one read per second; the welcome/announcements card (changes rarely) is shared for 30 s.
+// A write on this instance clears that session's cache, so the operator never waits on themselves.
+export const READ_CACHE_MS = 1000;
+export const INFO_CACHE_MS = 30_000;
+
+export function cachedReads(inner: RelayStore, now: () => number = Date.now): RelayStore {
+  type ReadResult = Awaited<ReturnType<RelayStore['read']>>;
+  const reads = new Map<string, { at: number; value: Promise<ReadResult> }>();
+  const infos = new Map<string, { at: number; value: Promise<RelayChurchInfo | null> }>();
+  const forget = (id: string) => {
+    reads.delete(id);
+    infos.delete(id);
+  };
+  const trim = <T,>(m: Map<string, T>) => {
+    if (m.size > 2000) m.clear();
+  };
+  return {
+    async append(id, seg) {
+      forget(id);
+      return inner.append(id, seg);
+    },
+    async setCue(id, cue) {
+      forget(id);
+      return inner.setCue(id, cue);
+    },
+    async setLyrics(id, lyrics) {
+      forget(id);
+      return inner.setLyrics(id, lyrics);
+    },
+    async setInfo(id, info) {
+      forget(id);
+      return inner.setInfo(id, info);
+    },
+    touchListener: (id, listener, lang) => inner.touchListener(id, listener, lang),
+    listenerStats: (id) => inner.listenerStats(id),
+    read(id) {
+      const hit = reads.get(id);
+      if (hit && now() - hit.at < READ_CACHE_MS) return hit.value;
+      trim(reads);
+      // Share the in-flight request too, so a burst of polls makes one storage call.
+      const value = inner.read(id).catch((e) => {
+        reads.delete(id);
+        throw e;
+      });
+      reads.set(id, { at: now(), value });
+      return value;
+    },
+    getInfo(id) {
+      const hit = infos.get(id);
+      if (hit && now() - hit.at < INFO_CACHE_MS) return hit.value;
+      trim(infos);
+      const value = inner.getInfo(id).catch((e) => {
+        infos.delete(id);
+        throw e;
+      });
+      infos.set(id, { at: now(), value });
+      return value;
+    },
+  };
+}
+
+let sharedUpstash: { key: string; store: RelayStore } | null = null;
+
 export function resolveStore(env: Record<string, string | undefined> = process.env): RelayStore {
   const url = env.UPSTASH_REDIS_REST_URL || env.KV_REST_API_URL;
   const token = env.UPSTASH_REDIS_REST_TOKEN || env.KV_REST_API_TOKEN;
-  return url && token ? upstashStore(url, token) : memoryStore;
+  if (!url || !token) return memoryStore;
+  // One cached store per instance so the read cache is shared across requests.
+  const key = `${url}|${token}`;
+  if (!sharedUpstash || sharedUpstash.key !== key) sharedUpstash = { key, store: cachedReads(upstashStore(url, token)) };
+  return sharedUpstash.store;
 }
 
 const cleanCode = (code: unknown): string | undefined =>

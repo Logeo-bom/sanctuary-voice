@@ -1,4 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { guard } from './_guard';
 
 export const config = {
   api: {
@@ -7,13 +8,8 @@ export const config = {
 };
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-deepgram-key, x-target-lang, x-source-lang, x-custom-glossary, x-translation-context');
-
-  if (req.method === 'OPTIONS') {
-    return res.status(200).end();
-  }
+  // CORS for our own app only + per-IP and daily limits (see api/_guard.ts).
+  if (await guard(req, res, 'deepgram_transcribe', { methods: 'POST, OPTIONS', headers: 'Content-Type, Authorization, x-deepgram-key, x-target-lang, x-source-lang, x-custom-glossary, x-translation-context' })) return;
 
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });

@@ -1,13 +1,9 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { guard } from './_guard';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-deepgram-key');
-
-  if (req.method === 'OPTIONS') {
-    return res.status(200).end();
-  }
+  // CORS for our own app only + per-IP and daily limits (see api/_guard.ts).
+  if (await guard(req, res, 'deepgram_token', { methods: 'GET, POST, OPTIONS', headers: 'Content-Type, Authorization, x-deepgram-key' })) return;
 
   try {
     // 1. Read from server-side environment variable first (Zero user configuration),

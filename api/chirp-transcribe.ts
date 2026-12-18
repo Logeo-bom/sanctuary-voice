@@ -1,4 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { guard } from './_guard';
 import crypto from 'crypto';
 
 // NOTE: deliberately NOT importing from `../src/...` here. Vercel's serverless function bundler
@@ -227,14 +228,8 @@ async function mintGoogleAccessToken(serviceAccount: GoogleServiceAccountKey): P
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Cache-Control', 'no-store');
-  // The Android app calls from its own origin (https://localhost), so allow cross-origin requests.
-  // Still protected by the operator access code below; no cookies are involved.
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-  if (req.method === 'OPTIONS') {
-    return res.status(204).end();
-  }
+  // CORS for our own app only + per-IP and daily limits (see api/_guard.ts).
+  if (await guard(req, res, 'chirp', { methods: 'POST, OPTIONS', headers: 'Content-Type, Authorization' })) return;
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
     return res.status(405).json({ error: 'Method not allowed' });

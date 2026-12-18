@@ -76,11 +76,14 @@ describe('server accepts cross-origin calls from the Android app', () => {
     return { res, headers };
   }
 
-  it('Chirp answers the CORS preflight', async () => {
+  it('Chirp answers the CORS preflight from the Android app (and only our own origins)', async () => {
     const { res, headers } = mockRes();
-    await chirpTranscribe({ method: 'OPTIONS', headers: {} } as VercelRequest, res as unknown as VercelResponse);
-    expect(res.status).toHaveBeenCalledWith(204);
-    expect(headers['access-control-allow-origin']).toBe('*');
+    await chirpTranscribe(
+      { method: 'OPTIONS', headers: { origin: 'https://localhost' } } as unknown as VercelRequest,
+      res as unknown as VercelResponse
+    );
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(headers['access-control-allow-origin']).toBe('https://localhost');
     expect(headers['access-control-allow-headers']).toMatch(/authorization/i);
   });
 

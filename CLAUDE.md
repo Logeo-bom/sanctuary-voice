@@ -63,7 +63,7 @@ budget alert on the project meanwhile.
 ```bash
 npm run dev            # local dev server
 npm run build          # tsc -b && vite build (type-check + production build)
-npm test               # vitest run (51 files, 370 tests at last count)
+npm test               # vitest run (55 files, 390 tests at last count)
 npm run lint           # oxlint (warnings only; keep it error-free)
 npm run android:sync   # build web + copy into the Android project
 ```
@@ -101,6 +101,9 @@ Optional: `CHIRP_REQUIRE_OPERATOR_CODE` (`false` turns the Chirp operator-code g
 test; default/unset = ON — see "Chirp operator access code"). `UPSTASH_REDIS_REST_URL` +
 `UPSTASH_REDIS_REST_TOKEN` (or `KV_REST_API_URL` + `KV_REST_API_TOKEN`) make the QR caption relay
 reliable across serverless instances — strongly recommended before using the QR page for real.
+Cost protection (optional tuning): `ALLOWED_ORIGINS` (extra comma-separated site origins allowed to call
+the paid API routes), `RATE_LIMIT_MINUTE_<ROUTE>` / `RATE_LIMIT_DAILY_<ROUTE>` where ROUTE is
+TRANSLATE, TTS, DEEPGRAM_TOKEN, DEEPGRAM_TRANSCRIBE, GEMINI, SUMMARIZE, CHIRP or CRASH — see below.
 
 ## Current state / open items (keep this updated)
 
@@ -341,6 +344,32 @@ reliable across serverless instances — strongly recommended before using the Q
     `AndroidManifest.xml`), so pressing the power button or switching apps likely stops the mic and
     earphone voice. Real support = Android foreground service with a "listening" notification + iOS
     background audio mode, and possibly native audio code; needs a full-service battery test.
+
+### Paid API protection (2026-12-19)
+
+Every route that costs money (`translate`, `neural-tts`, `deepgram-token`, `deepgram-transcribe`,
+`gemini-translate`, `summarize-service`, `chirp-transcribe`, plus `crash-report`) starts with
+`guard()` from `api/_guard.ts` (underscore = not deployed as a route). Three layers, all **fail-open**
+so a storage hiccup never stops a service:
+1. **Origin check** — CORS now echoes only our origins (was `*`): the live site, Vercel previews
+   (`sanctuary-voice*.vercel.app`), the Android app `https://localhost`, iOS `capacitor://localhost`,
+   local dev, and `ALLOWED_ORIGINS`. Other websites get 403 before any provider is called. Requests
+   with no Origin (e.g. `<audio>` loading TTS) are allowed — the rate limits cover scripts.
+2. **Per-IP per-minute limit** in instance memory (free). Generous (translate/TTS 1200/min) because a
+   whole church on one Wi-Fi shares one public IP.
+3. **Daily ceiling per route across everyone** (the bill cap: translate/TTS 100k, Gemini/Deepgram
+   REST 20k, Chirp 30k, Deepgram tokens 3k, summaries 1k), counted in Upstash in batches of 20
+   (`rl:day:<route>:<date>`), ~1 storage call per 20 requests. 429 + `Retry-After` when hit.
+Tune with the env vars above. Still do the provider-side caps too (Google API quotas, DeepL cost
+control, Deepgram/Google budget alerts).
+
+**Relay storage usage:** each visitor poll (every 1.5 s) used ~7 Upstash commands → ~25k per visitor
+per 90-min service, so 20–30 visitors would exhaust the Upstash **free plan (500k commands/month)** in
+one Sunday. Fixed: `cachedReads()` in `api/caption-relay.ts` shares one read per session per second per
+instance (in-flight reads shared too; welcome card cached 30 s; a write on that instance clears it),
+and phones check in for the listener count every 20 s (`LISTENER_CHECK_IN_MS`) instead of every poll.
+Still: watch the Upstash usage graph after the first big service; if it nears 500k/month, switch the
+database to **pay-as-you-go** (cents per service) with a budget cap.
 
 ### Key-leak incident recovery — Chirp ✅ FIXED, Gemini ⏳ pending billing (updated 2026-12-09)
 

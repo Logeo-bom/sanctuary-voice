@@ -1,4 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { guard } from './_guard';
 
 export const config = {
   api: {
@@ -24,13 +25,8 @@ const SUPPORTED_LANGUAGES_MAP: Record<string, string> = {
 };
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-gemini-key');
-
-  if (req.method === 'OPTIONS') {
-    return res.status(200).end();
-  }
+  // CORS for our own app only + per-IP and daily limits (see api/_guard.ts).
+  if (await guard(req, res, 'gemini', { methods: 'POST, OPTIONS', headers: 'Content-Type, Authorization, x-gemini-key' })) return;
 
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });

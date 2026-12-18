@@ -8,6 +8,8 @@ import { apiUrl, publicPageUrl } from '../config/apiBase';
 
 const RELAY_ENDPOINT = '/api/caption-relay';
 const POLL_INTERVAL_MS = 1500;
+/** How often a visitor's phone reports itself for the listener count (the relay forgets after 60 s). */
+export const LISTENER_CHECK_IN_MS = 20_000;
 
 export interface RelaySegmentPayload {
   id?: string;
@@ -168,6 +170,7 @@ export class CaptionListenerPoller {
   private onInfo?: (info: RelayChurchInfo | null) => void;
   private sinceTimestamp = 0;
   private listener: { id: string; lang: string } | null = null;
+  private lastCheckIn = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
   private consecutiveFailures = 0;
   private connectionDown = false;
@@ -197,7 +200,9 @@ export class CaptionListenerPoller {
 
   /** A visitor's phone: count it in the operator's "N listening" (anonymous random id + language). */
   setListener(id: string, lang: string): void {
+    const changed = !this.listener || this.listener.lang !== lang || this.listener.id !== id;
     this.listener = { id, lang };
+    if (changed) this.lastCheckIn = 0; // report a new language right away
   }
 
   start(): void {
@@ -230,9 +235,14 @@ export class CaptionListenerPoller {
 
   private async poll(): Promise<void> {
     try {
+      // Check in for the operator's "N listening" count every ~20 s, not on every poll: each check-in
+      // costs storage commands, and the count only needs to know who was here in the last minute.
+      const now = Date.now();
+      const checkIn = this.listener && now - this.lastCheckIn >= LISTENER_CHECK_IN_MS;
+      if (checkIn) this.lastCheckIn = now;
       const res = await fetch(
         `${apiUrl(RELAY_ENDPOINT)}?sessionId=${encodeURIComponent(this.sessionId)}&since=${this.sinceTimestamp}${
-          this.listener
+          checkIn && this.listener
             ? `&listener=${encodeURIComponent(this.listener.id)}&lang=${encodeURIComponent(this.listener.lang)}`
             : ''
         }`

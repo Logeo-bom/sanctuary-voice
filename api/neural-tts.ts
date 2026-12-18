@@ -1,6 +1,9 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { guard } from './_guard';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  // Only our own app, with per-IP and daily limits (see api/_guard.ts). Audio tags send no Origin.
+  if (await guard(req, res, 'tts', { methods: 'GET, OPTIONS' })) return;
   try {
     const text = ((req.query.q as string) || '').trim();
     const lang = ((req.query.tl as string) || 'en').trim();

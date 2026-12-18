@@ -1,4 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { guard } from './_guard';
 
 // Lightweight crash telemetry relay, mirroring the same in-memory pattern used by
 // `api/caption-relay.ts`. The client (`src/services/crashTelemetry.ts`) always persists crashes to
@@ -32,13 +33,8 @@ function pruneExpiredReports(): void {
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-
-  if (req.method === 'OPTIONS') {
-    return res.status(200).end();
-  }
+  // CORS for our own app only + per-IP and daily limits (see api/_guard.ts).
+  if (await guard(req, res, 'crash', { methods: 'GET, POST, OPTIONS', headers: 'Content-Type' })) return;
 
   pruneExpiredReports();
 

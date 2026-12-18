@@ -1,4 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { guard } from './_guard';
 
 // Map common ISO codes to DeepL expected target format (e.g. EN -> EN-US, PT -> PT-BR)
 function normalizeDeepLTarget(targetLang: string): string {
@@ -9,13 +10,8 @@ function normalizeDeepLTarget(targetLang: string): string {
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-deepl-key');
-
-  if (req.method === 'OPTIONS') {
-    return res.status(200).end();
-  }
+  // CORS for our own app only + per-IP and daily limits (see api/_guard.ts).
+  if (await guard(req, res, 'translate', { methods: 'GET, POST, OPTIONS', headers: 'Content-Type, Authorization, x-deepl-key' })) return;
 
   try {
     const text = (req.body?.text || req.query?.text || '') as string;

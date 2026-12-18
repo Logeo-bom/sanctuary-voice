@@ -322,6 +322,25 @@ reliable across serverless instances — strongly recommended before using the Q
   gate. Real accuracy needs a live field test. See the header comment in that file.
 - Test guides: `OFFLINE_FIELD_TEST.md` (offline check), `SUNDAY_OPERATOR_CHECKLIST.md`
   (run-the-phone checklist) and `SENIOR_TEST_GUIDE.md` (watch older visitors use the QR page).
+- **iPhone app — planned, DEFERRED (decided 2026-12-18; the APK is the focus).** Don't start until
+  asked. Meanwhile iPhone users can use the website in Safari (Share → Add to Home Screen), screen on.
+  When picked up:
+  1. Install Xcode on the company MacBook (only Command Line Tools there now), then
+     `npx cap add ios` (Capacitor supports iOS; there is no `ios/` folder yet).
+  2. Add the iPhone microphone permission text (`NSMicrophoneUsageDescription`) and
+     **keep-screen-on**, the same approach as Android (`src/utils/screenWakeLock.ts`).
+  3. Hide the Android-only "new APK available" banner on iPhone (TestFlight handles updates).
+  4. Testing: free Apple ID + Xcode installs on a plugged-in iPhone (expires after 7 days, max 3
+     devices). Team testing = **TestFlight**, which needs the Apple Developer Program ($99/yr),
+     enrolled as an **organization** so the company is the developer (needs a free D-U-N-S number;
+     approval can take days to weeks, so apply early). First external TestFlight build gets a short
+     Apple review (~1 day); each build lasts 90 days.
+  5. Risk to test on a real iPhone: the offline Whisper/NLLB models may hit iPhone WebView memory limits.
+  - **Screen-off / background listening is a separate later project for BOTH platforms.** The APK
+    doesn't have it either: it only keeps the screen awake (no foreground service in
+    `AndroidManifest.xml`), so pressing the power button or switching apps likely stops the mic and
+    earphone voice. Real support = Android foreground service with a "listening" notification + iOS
+    background audio mode, and possibly native audio code; needs a full-service battery test.
 
 ### Key-leak incident recovery — Chirp ✅ FIXED, Gemini ⏳ pending billing (updated 2026-12-09)
 

@@ -38,6 +38,14 @@ import {
   Info,
 } from 'lucide-react';
 import { App as CapApp } from '@capacitor/app';
+import { Capacitor } from '@capacitor/core';
+import {
+  dismissApkUpdate,
+  fetchLatestApkVersion,
+  isApkUpdateDismissed,
+  isNewerApkAvailable,
+  type ApkVersionInfo,
+} from './utils/apkUpdateCheck';
 import type {
   AudioMeterSnapshot,
   AudioProcessingConfig,
@@ -576,6 +584,25 @@ export function App() {
   const [isShareQrOpen, setIsShareQrOpen] = useState<boolean>(false);
   const [obsOverlayUrl, setObsOverlayUrl] = useState<string | null>(null);
   const [obsLinkCopied, setObsLinkCopied] = useState<boolean>(false);
+  const [availableApkUpdate, setAvailableApkUpdate] = useState<ApkVersionInfo | null>(null);
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== 'android') return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const info = await CapApp.getInfo();
+        const currentBuild = Number(info?.build) || 1;
+        const remote = await fetchLatestApkVersion();
+        if (!cancelled && remote && isNewerApkAvailable(currentBuild, remote) && !isApkUpdateDismissed(remote.versionCode)) {
+          setAvailableApkUpdate(remote);
+        }
+      } catch {}
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   // "Show on Church TV": a QR/link modal for opening the full-screen TV caption display on a smart
   // TV, Chromecast, or projector laptop (see TvCaptionView + buildTvCaptionUrl).
   const [isTvShareOpen, setIsTvShareOpen] = useState<boolean>(false);
@@ -4590,6 +4617,40 @@ export function App() {
               if (isListening) void toggleLiveMicrophone();
             }}
           />
+        )}
+
+        {/* In-App Android APK Update Banner */}
+        {availableApkUpdate && (
+          <div className="mx-3 mb-2 p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/40 text-xs flex items-center justify-between gap-2 shadow-lg">
+            <div className="min-w-0">
+              <span className="font-semibold text-emerald-300 block truncate">
+                New Android update (v{availableApkUpdate.versionName})
+              </span>
+              {availableApkUpdate.notes && (
+                <span className="text-[10px] text-slate-300 block truncate">{availableApkUpdate.notes}</span>
+              )}
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <a
+                href={availableApkUpdate.apkUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-2.5 py-1 rounded-lg bg-emerald-500 text-slate-950 font-bold text-[11px] hover:bg-emerald-400 transition"
+              >
+                Download
+              </a>
+              <button
+                type="button"
+                onClick={() => {
+                  dismissApkUpdate(availableApkUpdate.versionCode);
+                  setAvailableApkUpdate(null);
+                }}
+                className="px-2 py-1 rounded-lg text-slate-400 hover:text-white text-[11px] cursor-pointer"
+              >
+                Later
+              </button>
+            </div>
+          </div>
         )}
 
         {/* Interactive Screen / OBS Overlay Link Card */}

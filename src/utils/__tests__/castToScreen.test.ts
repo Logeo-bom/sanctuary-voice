@@ -16,7 +16,10 @@ describe('castToScreen', () => {
   it('starts PresentationRequest and returns casted when user picks a display', async () => {
     const start = vi.fn().mockResolvedValue({ state: 'connected' });
     (globalThis as { PresentationRequest?: unknown }).PresentationRequest = class {
-      constructor(public urls: string[]) {}
+      urls: string[];
+      constructor(urls: string[]) {
+        this.urls = urls;
+      }
       start = start;
     };
     expect(canUsePresentationCast()).toBe(true);

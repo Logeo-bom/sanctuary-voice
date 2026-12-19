@@ -151,7 +151,7 @@ describe('first launch and switching modes', () => {
       render(<App />);
     });
     await act(async () => {
-      fireEvent.click(screen.getByText("I'm visiting a church"));
+      fireEvent.click(screen.getByText('Listen & Translate'));
     });
     expect(localStorage.getItem(STORAGE_KEY_APP_MODE)).toBe('visit');
     expect(screen.getByTestId('visit-mode')).toBeInTheDocument();

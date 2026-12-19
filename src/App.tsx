@@ -4384,7 +4384,7 @@ export function App() {
             )}
           </MenuSection>
 
-          <MenuSection title="Share live captions">
+          <MenuSection title="Broadcast / Operator (Share live captions)">
             <button
               type="button"
               onClick={() => {

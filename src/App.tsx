@@ -107,7 +107,7 @@ import {
 } from './services/captionRelayClient';
 import { OperatorCueBar } from './components/OperatorCueBar';
 import { ChurchQrModal } from './components/ChurchQrModal';
-import { EndServiceConfirm, FullScreenQr, ListenersChip, StartServicePanel } from './components/OperatorServicePanels';
+import { EndServiceConfirm, FullScreenQr, ListenersChip } from './components/OperatorServicePanels';
 import { ChurchInfoModal } from './components/ChurchInfoModal';
 import { emptyChurchInfo, hasChurchInfo, loadChurchInfo, saveChurchInfo, type ChurchInfo } from './utils/churchInfo';
 import { TalkModeView } from './components/TalkModeView';
@@ -3827,15 +3827,6 @@ export function App() {
                 Show the text too
               </button>
             </div>
-          ) : visibleSegments.length === 0 && !isListening && !conversationMode ? (
-            <StartServicePanel
-              connectionMode={connectionMode}
-              churchName={churchChannel && captionShareSessionId === churchChannel.id ? churchChannel.name || null : null}
-              sharingOn={Boolean(captionShareSessionId)}
-              audioSource={audioConfig.audioSource ?? 'mic'}
-              onStart={() => void toggleLiveMicrophone()}
-              onSetUpQr={() => setIsChurchQrOpen(true)}
-            />
           ) : visibleSegments.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-center px-6 space-y-3">
               <div

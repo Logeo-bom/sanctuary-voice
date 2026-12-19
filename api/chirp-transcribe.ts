@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { guard } from './_guard';
+import { guard } from './_guard.js';
 import crypto from 'crypto';
 
 // NOTE: deliberately NOT importing from `../src/...` here. Vercel's serverless function bundler

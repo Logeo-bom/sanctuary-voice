@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { guard } from './_guard';
+import { guard } from './_guard.js';
 
 // Lightweight crash telemetry relay, mirroring the same in-memory pattern used by
 // `api/caption-relay.ts`. The client (`src/services/crashTelemetry.ts`) always persists crashes to

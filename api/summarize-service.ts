@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { guard } from './_guard';
+import { guard } from './_guard.js';
 
 // "Service Companion" AI summary. The take-home recap previously just quoted the longest caption
 // lines verbatim, which reads as disconnected fragments (and turns to nonsense when the transcript

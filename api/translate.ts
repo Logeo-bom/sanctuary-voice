@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { guard } from './_guard';
+import { guard } from './_guard.js';
 
 // Map common ISO codes to DeepL expected target format (e.g. EN -> EN-US, PT -> PT-BR)
 function normalizeDeepLTarget(targetLang: string): string {

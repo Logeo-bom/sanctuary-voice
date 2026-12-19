@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { guard } from './_guard';
+import { guard } from './_guard.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   // CORS for our own app only + per-IP and daily limits (see api/_guard.ts).

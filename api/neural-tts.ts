@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { guard } from './_guard';
+import { guard } from './_guard.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   // Only our own app, with per-IP and daily limits (see api/_guard.ts). Audio tags send no Origin.

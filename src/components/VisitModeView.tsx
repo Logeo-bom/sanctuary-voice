@@ -223,15 +223,15 @@ export function VisitModeView({
           )}
         </div>
       ) : outputMode === 'audio' ? (
-        <div className="flex-1 flex flex-col items-center justify-center text-center px-6 gap-4">
-          <div className="w-28 h-28 rounded-full bg-slate-900 border-2 border-sky-500/40 flex items-center justify-center">
-            <Headphones className="w-14 h-14 text-sky-300" />
+        <div className="flex-1 min-h-0 overflow-y-auto flex flex-col items-center justify-center text-center px-6 py-3 gap-3">
+          <div className="w-20 h-20 rounded-full bg-slate-900 border-2 border-sky-500/40 flex items-center justify-center shrink-0">
+            <Headphones className="w-10 h-10 text-sky-300" />
           </div>
-          <h2 className="text-3xl font-bold">{t('playingInEarphones')}</h2>
+          <h2 className="text-2xl font-bold">{t('playingInEarphones')}</h2>
           <button
             type="button"
             onClick={() => onChangeOutputMode('both')}
-            className="h-14 px-6 rounded-2xl bg-slate-800 hover:bg-slate-700 text-xl font-semibold cursor-pointer"
+            className="h-12 px-6 rounded-2xl bg-slate-800 hover:bg-slate-700 text-lg font-semibold cursor-pointer shrink-0"
           >
             {t('showTextToo')}
           </button>

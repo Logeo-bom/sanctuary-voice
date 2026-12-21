@@ -108,7 +108,7 @@ TRANSLATE, TTS, DEEPGRAM_TOKEN, DEEPGRAM_TRANSCRIBE, GEMINI, SUMMARIZE, CHIRP or
 ## Current state / open items (keep this updated)
 
 - **Session handoff (2026-12-15):** picking this up on another machine / in the browser (claude.ai/code).
-  Latest commit on `main` is green (tests/build/lint); the team APK is build `e99c9b4` (2026-12-18) on Drive (link
+  Latest commit on `main` is green (tests/build/lint); the team APK on Drive is auto-updated on every push (latest `156852f`, 2026-12-21; link
   below). Next things in flight: (1) write Tefanny the billing step-by-step — a free company-owned Gmail
   (no domain needed) → ONE company billing account → **she enters her own card** on Google's official page
   → point the Gemini project (then Chirp) at it; Gemini is the only key still blocked (402, needs billing).
@@ -513,14 +513,18 @@ Pre-trip steps for the team are in **`OFFLINE_FOR_MISSIONS.md`**.
 
 ### Operational to-dos (not code)
 
-- The GitHub Action rebuilds `sanctuaryvoicetest.apk` on push to main. Latest build (commit
-  `e99c9b4`, 2026-12-18, built on the company MacBook — same app as `2e0e3ae` — new since `d936a95`:
-  wireless Cast TV button (Presentation API), in-app "new APK available" banner (`/apk-version.json`),
-  stale Deepgram error banner cleared when switching to a Chirp-only language, simpler Auto-Detect
-  dialect hint, and the **shared debug signing key**) is published to Google Drive (same link,
-  re-uploaded in place via Manage versions) and shared with the team:
+- The GitHub Action rebuilds `sanctuaryvoicetest.apk` on every push to main and **uploads it to the
+  team's Google Drive link automatically** (step "Update APK on Google Drive",
+  `scripts/upload-apk-gdrive.mjs`, secret `GDRIVE_SERVICE_ACCOUNT_JSON` — set only in the Logeo-bom repo,
+  so the jasonvelasquez1410 run skips it). No manual upload needed; the link stays the same:
   https://drive.google.com/file/d/1CPzHdADtWXE0jTyxwQAvfAjoF5taozgZ/view?usp=drive_link
-  (Re-publish + update this note whenever a newer build ships. **Install tip:** this is the first build
-  signed with the shared key (SHA-256 `5f33b1f9…`), so phones with an older build must uninstall once;
-  from now on MacBook and GitHub Actions builds install over each other.)
+  Latest build: `156852f` (2026-12-21) — new since `e99c9b4`: Tagalog back on Deepgram **Nova-3** (live
+  captions + Pastor-only filter, no operator code; needs a live Tagalog test), mode labels renamed
+  (Listen & Translate / Church / Event Operator) with the mode shown next to ≡, Broadcast menu only in
+  Operator mode, listener Text/Audio/Both toggle + dialect hint, Send Diagnostic Report in Settings,
+  Norwegian fixed for DeepL, simpler Church-mode empty screen, Church Clear button + song search, and
+  paid-API protection (own-origin CORS + rate limits). If the Drive step fails, the APK is still in the
+  run's Artifacts — upload it via Drive → Manage versions to keep the link.
+  **Install tip:** all builds since `e99c9b4` share one signing key (SHA-256 `5f33b1f9…`) and install over
+  each other; phones with an older build must uninstall once.
 - Verify two-way conversation mode and Cast-to-TV (`?tv=<id>` link) on real hardware / a smart TV.

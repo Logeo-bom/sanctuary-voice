@@ -138,40 +138,42 @@ export function VisitModeView({
         />
       )}
 
-      {/* Languages: always visible, big. */}
-      <div className="px-4 pt-3 pb-3 border-b-2 border-slate-900 grid grid-cols-1 gap-2">
-        <div>
-          <div className="text-base font-semibold text-slate-300 mb-1">{t('pastorSpeaks')}</div>
-          <LanguagePicker
-            label={t('pastorSpeaks')}
-            value={sourceLang}
-            languages={languages}
-            onChange={onChangeSource}
-            extraOptions={autoOption}
-            triggerClassName="border-slate-700 text-lg py-3"
-            showNativeName
-            searchPlaceholder={t('searchLanguage')}
-            noMatchText={(q) => t('noLanguageMatch', { q })}
-          />
-          {sourceLang === 'auto' && (
-            <p className="text-[11px] text-amber-300/90 mt-1">
-              Speaking a local dialect? Pick it from the list above for best accuracy.
-            </p>
-          )}
+      {/* Languages: side-by-side for more transcript space. */}
+      <div className="px-4 pt-2.5 pb-2.5 border-b-2 border-slate-900 space-y-2">
+        <div className="grid grid-cols-2 gap-2">
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-slate-300 mb-1 truncate">{t('pastorSpeaks')}</div>
+            <LanguagePicker
+              label={t('pastorSpeaks')}
+              value={sourceLang}
+              languages={languages}
+              onChange={onChangeSource}
+              extraOptions={autoOption}
+              triggerClassName="border-slate-700 text-sm py-2"
+              showNativeName
+              searchPlaceholder={t('searchLanguage')}
+              noMatchText={(q) => t('noLanguageMatch', { q })}
+            />
+          </div>
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-sky-300 mb-1 truncate">{t('iWantItIn')}</div>
+            <LanguagePicker
+              label={t('iWantItIn')}
+              value={targetLang}
+              languages={languages}
+              onChange={onChangeTarget}
+              triggerClassName="border-sky-500/50 text-sm py-2"
+              showNativeName
+              searchPlaceholder={t('searchLanguage')}
+              noMatchText={(q) => t('noLanguageMatch', { q })}
+            />
+          </div>
         </div>
-        <div>
-          <div className="text-base font-semibold text-sky-300 mb-1">{t('iWantItIn')}</div>
-          <LanguagePicker
-            label={t('iWantItIn')}
-            value={targetLang}
-            languages={languages}
-            onChange={onChangeTarget}
-            triggerClassName="border-sky-500/50 text-lg py-3"
-            showNativeName
-            searchPlaceholder={t('searchLanguage')}
-            noMatchText={(q) => t('noLanguageMatch', { q })}
-          />
-        </div>
+        {sourceLang === 'auto' && (
+          <p className="text-[11px] text-amber-300/90">
+            Speaking a local dialect? Pick it from the list above for best accuracy.
+          </p>
+        )}
         <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-slate-900 border border-slate-800" role="group" aria-label="Output mode">
           {(['text', 'audio', 'both'] as const).map((mode) => (
             <button

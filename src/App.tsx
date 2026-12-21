@@ -4384,6 +4384,7 @@ export function App() {
             )}
           </MenuSection>
 
+          {appMode === 'sermon' && (
           <MenuSection title="Broadcast / Operator (Share live captions)">
             <button
               type="button"
@@ -4506,6 +4507,7 @@ export function App() {
                   </button>
             </div>
           </MenuSection>
+          )}
 
           <MenuSection title="More">
             <div className="grid grid-cols-2 gap-2">

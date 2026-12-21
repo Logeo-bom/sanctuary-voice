@@ -17,6 +17,8 @@ export const CHIRP_LANGUAGE_MAP: Record<string, string> = {
   // against Google's supported-languages list), so routing them to Chirp fails when spoken. Re-add
   // a code here only once Google's Chirp list actually supports it.
   ceb: 'ceb-PH',
+  tl: 'fil-PH',
+  fil: 'fil-PH',
   // Africa
   sw: 'sw-KE',
   yo: 'yo-NG',

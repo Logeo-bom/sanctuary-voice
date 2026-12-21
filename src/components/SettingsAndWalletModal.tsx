@@ -16,6 +16,7 @@ import {
   Flag,
   Check,
 } from 'lucide-react';
+import { apiUrl, isNativeApp } from '../config/apiBase';
 import type {
   AudioProcessingConfig,
   PrepaidAccountState,
@@ -79,6 +80,7 @@ export const SettingsAndWalletModal: React.FC<SettingsAndWalletModalProps> = ({
   const [newTermInput, setNewTermInput] = useState<string>('');
   const [crashLog, setCrashLog] = useState<CrashEntry[]>([]);
   const [crashLogCopied, setCrashLogCopied] = useState<boolean>(false);
+  const [diagnosticSent, setDiagnosticSent] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
 
   const handleAddTerm = (e: React.FormEvent) => {
     e.preventDefault();
@@ -113,6 +115,29 @@ export const SettingsAndWalletModal: React.FC<SettingsAndWalletModalProps> = ({
   const handleClearCrashLog = () => {
     clearCrashLog();
     setCrashLog([]);
+  };
+
+  const handleSendDiagnosticReport = async () => {
+    setDiagnosticSent('sending');
+    try {
+      const deviceType = isNativeApp() ? 'Android APK' : 'Browser';
+      const connectionStatus = typeof navigator !== 'undefined' && navigator.onLine ? 'Online' : 'Offline';
+      const res = await fetch(apiUrl('/api/crash-report'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          context: 'diagnostic-report',
+          message: `Diagnostic: ${deviceType} | ${connectionStatus} | ${crashLog.length} local errors`,
+          timestamp: Date.now(),
+          userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : 'unknown',
+          url: typeof window !== 'undefined' ? window.location.href : '',
+        }),
+      });
+      setDiagnosticSent(res.ok ? 'sent' : 'error');
+    } catch {
+      setDiagnosticSent('error');
+    }
+    window.setTimeout(() => setDiagnosticSent('idle'), 3000);
   };
 
   if (!isOpen) return null;
@@ -582,7 +607,21 @@ export const SettingsAndWalletModal: React.FC<SettingsAndWalletModalProps> = ({
                 ))}
             </div>
           )}
-          <div className="flex items-center gap-2 pt-0.5">
+          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+            <button
+              type="button"
+              onClick={handleSendDiagnosticReport}
+              disabled={diagnosticSent === 'sending'}
+              className="px-2.5 py-1 rounded-lg bg-sky-500/20 border border-sky-500/40 text-sky-300 font-semibold text-[10px] hover:bg-sky-500/30 transition cursor-pointer disabled:opacity-40"
+            >
+              {diagnosticSent === 'sending'
+                ? 'Sending...'
+                : diagnosticSent === 'sent'
+                ? 'Sent!'
+                : diagnosticSent === 'error'
+                ? 'Failed — retry'
+                : 'Send Diagnostic Report'}
+            </button>
             <button
               type="button"
               onClick={handleCopyCrashLog}

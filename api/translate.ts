@@ -6,6 +6,7 @@ function normalizeDeepLTarget(targetLang: string): string {
   const code = targetLang.toUpperCase();
   if (code === 'EN') return 'EN-US';
   if (code === 'PT') return 'PT-BR';
+  if (code === 'NO') return 'NB';
   return code;
 }
 

@@ -16,6 +16,8 @@ describe('transcriptUtils', () => {
     expect(selectDeepgramModel('pt-BR')).toBe('nova-3');
     expect(selectDeepgramModel('en')).toBe('nova-3');
     expect(selectDeepgramModel('es')).toBe('nova-3');
+    expect(selectDeepgramModel('tl')).toBe('nova-3');
+    expect(selectDeepgramModel('tl-PH')).toBe('nova-3');
     expect(selectDeepgramModel('ko')).toBe('nova-2');
     expect(selectDeepgramModel('no')).toBe('nova-2');
   });

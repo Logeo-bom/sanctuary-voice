@@ -17,8 +17,8 @@ export const CHIRP_LANGUAGE_MAP: Record<string, string> = {
   // against Google's supported-languages list), so routing them to Chirp fails when spoken. Re-add
   // a code here only once Google's Chirp list actually supports it.
   ceb: 'ceb-PH',
-  tl: 'fil-PH',
-  fil: 'fil-PH',
+  // Tagalog/Filipino is NOT here on purpose: Deepgram Nova-3 supports it (`tl`) with live streaming
+  // and speaker separation. It once errored only because the app sent it to Nova-2 (no Tagalog).
   // Africa
   sw: 'sw-KE',
   yo: 'yo-NG',

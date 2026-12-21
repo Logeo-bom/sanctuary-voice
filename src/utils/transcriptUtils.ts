@@ -14,6 +14,7 @@ export const NOVA3_SUPPORTED_LANGS = new Set([
   'ja',
   'nl',
   'ru',
+  'tl', // Tagalog/Filipino — Nova-3 only; Nova-2 has no Tagalog model (that caused the old error)
 ]);
 
 /**

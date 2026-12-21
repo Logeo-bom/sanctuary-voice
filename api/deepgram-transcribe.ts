@@ -56,7 +56,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         : '&detect_language=true';
 
     // Use Nova-3 for auto-detect and all Nova-3 supported languages (superior accuracy in reverberant church rooms)
-    const nova3Langs = new Set(['auto', 'en', 'es', 'pt', 'fr', 'de', 'hi', 'it', 'ja', 'nl', 'ru']);
+    // Keep in step with NOVA3_SUPPORTED_LANGS in src/utils/transcriptUtils.ts. 'tl' (Tagalog) is Nova-3 only.
+    const nova3Langs = new Set(['auto', 'en', 'es', 'pt', 'fr', 'de', 'hi', 'it', 'ja', 'nl', 'ru', 'tl']);
     const baseSourceCode = (sourceLang || 'auto').toLowerCase().trim().split('-')[0];
     const modelName = nova3Langs.has(baseSourceCode) ? 'nova-3' : 'nova-2';
     const autoLangParam = sourceLang === 'auto' ? '&language=multi' : langQuery;

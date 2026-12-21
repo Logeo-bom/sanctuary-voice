@@ -11,7 +11,7 @@ describe('chirpLanguages', () => {
   it('does not flag Deepgram-supported languages as Chirp-only', () => {
     expect(isChirpOnlyLanguage('en')).toBe(false);
     expect(isChirpOnlyLanguage('pt')).toBe(false);
-    expect(isChirpOnlyLanguage('tl')).toBe(true);
+    expect(isChirpOnlyLanguage('tl')).toBe(false);
     expect(isChirpOnlyLanguage('auto')).toBe(false);
     expect(isChirpOnlyLanguage('')).toBe(false);
   });

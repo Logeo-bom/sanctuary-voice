@@ -103,7 +103,6 @@ describe('New main screen (Bard 2026-12-15 layout)', () => {
       fireEvent.click(screen.getByRole('button', { name: /Open menu/i }));
     });
     expect(screen.getByText(/Face-to-face conversation/i)).toBeInTheDocument();
-    expect(screen.getByText(/Share to Phones/i)).toBeInTheDocument();
     expect(screen.getByText(/Look up a verse/i)).toBeInTheDocument();
   });
 

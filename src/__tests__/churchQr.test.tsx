@@ -68,6 +68,9 @@ describe('Church QR in the app', () => {
     });
     expect(screen.queryByRole('group', { name: /Service cues/i })).not.toBeInTheDocument();
     await act(async () => {
+      fireEvent.click(screen.getByText('Church / Event Operator'));
+    });
+    await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /Open menu/i }));
     });
     await act(async () => {

@@ -153,6 +153,11 @@ export function VisitModeView({
             searchPlaceholder={t('searchLanguage')}
             noMatchText={(q) => t('noLanguageMatch', { q })}
           />
+          {sourceLang === 'auto' && (
+            <p className="text-[11px] text-amber-300/90 mt-1">
+              Speaking a local dialect? Pick it from the list above for best accuracy.
+            </p>
+          )}
         </div>
         <div>
           <div className="text-base font-semibold text-sky-300 mb-1">{t('iWantItIn')}</div>
@@ -166,6 +171,21 @@ export function VisitModeView({
             searchPlaceholder={t('searchLanguage')}
             noMatchText={(q) => t('noLanguageMatch', { q })}
           />
+        </div>
+        <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-slate-900 border border-slate-800" role="group" aria-label="Output mode">
+          {(['text', 'audio', 'both'] as const).map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              onClick={() => onChangeOutputMode(mode)}
+              aria-pressed={outputMode === mode}
+              className={`py-1.5 rounded-lg text-xs font-bold capitalize transition cursor-pointer ${
+                outputMode === mode ? 'bg-sky-500 text-slate-950 shadow-sm' : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              {mode === 'text' ? 'Text' : mode === 'audio' ? 'Audio' : 'Both'}
+            </button>
+          ))}
         </div>
       </div>
 

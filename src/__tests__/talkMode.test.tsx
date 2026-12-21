@@ -140,7 +140,7 @@ describe('first launch and switching modes', () => {
       fireEvent.click(screen.getByRole('button', { name: /Open menu/i }));
     });
     await act(async () => {
-      fireEvent.click(screen.getByRole('radio', { name: /Church/ }));
+      fireEvent.click(screen.getByRole('radio', { name: /Operator/ }));
     });
     expect(screen.queryByRole('region', { name: /Person 1/ })).not.toBeInTheDocument();
     expect(screen.getAllByText('Pastor speaks').length).toBeGreaterThan(0);

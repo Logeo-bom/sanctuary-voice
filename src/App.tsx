@@ -3022,7 +3022,7 @@ export function App() {
             aria-label="Open menu"
           >
             <Menu className="w-4 h-4" />
-            <span>{appMode === 'visit' ? 'Visiting' : appMode === 'talk' ? 'Talk' : 'Church'}</span>
+            <span>{appMode === 'visit' ? 'Listen' : appMode === 'talk' ? 'Talk' : 'Operator'}</span>
           </button>
         </header>
 
@@ -4081,9 +4081,9 @@ export function App() {
             <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800" role="radiogroup" aria-label="Mode">
               {(
                 [
-                  ['visit', '🎧 Visiting'],
+                  ['visit', '🎧 Listen'],
                   ['talk', '💬 Talk'],
-                  ['sermon', '⛪ Church'],
+                  ['sermon', '⛪ Operator'],
                 ] as const
               ).map(([mode, label]) => (
                 <button

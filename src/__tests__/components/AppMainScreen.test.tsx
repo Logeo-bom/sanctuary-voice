@@ -27,6 +27,9 @@ describe('New main screen (Bard 2026-12-15 layout)', () => {
       fireEvent.click(screen.getByRole('button', { name: /Open menu/i }));
     });
     await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Audio & Display Options/i }));
+    });
+    await act(async () => {
       fireEvent.click(screen.getByText(/Face-to-face conversation/i));
     });
     expect(screen.getByRole('radiogroup', { name: /Who is talking/i })).toBeInTheDocument();
@@ -84,6 +87,9 @@ describe('New main screen (Bard 2026-12-15 layout)', () => {
       fireEvent.click(screen.getByRole('button', { name: /Open menu/i }));
     });
     await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Audio & Display Options/i }));
+    });
+    await act(async () => {
       fireEvent.change(screen.getByLabelText('Distance Boost'), { target: { value: '17' } });
     });
     expect(boostBtn).toHaveTextContent(/\+17dB/);
@@ -101,6 +107,9 @@ describe('New main screen (Bard 2026-12-15 layout)', () => {
     });
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /Open menu/i }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Audio & Display Options/i }));
     });
     expect(screen.getByText(/Face-to-face conversation/i)).toBeInTheDocument();
     expect(screen.getByText(/Look up a verse/i)).toBeInTheDocument();

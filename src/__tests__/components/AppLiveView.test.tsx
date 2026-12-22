@@ -7,6 +7,12 @@ async function openMenu() {
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: /Open menu/i }));
   });
+  const toggle = screen.getByRole('button', { name: /Audio & Display Options/i });
+  if (toggle.getAttribute('aria-expanded') !== 'true') {
+    await act(async () => {
+      fireEvent.click(toggle);
+    });
+  }
 }
 
 describe('App Live Teleprompter & Stage Controls', () => {

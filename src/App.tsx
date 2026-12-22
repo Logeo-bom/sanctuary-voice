@@ -3571,6 +3571,24 @@ export function App() {
           </div>
         )}
 
+        {/* Compact Broadcast status bar when in Operator Mode and sharing isn't active yet. */}
+        {!captionShareSessionId && !isFocusMode && (
+          <div className="px-3 pt-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setIsChurchQrOpen(true)}
+              className="w-full px-3 py-1.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-sky-500/40 flex items-center justify-between text-xs cursor-pointer"
+            >
+              <span className="text-slate-400">
+                Broadcast: <span className="text-slate-200 font-semibold">Off</span>
+              </span>
+              <span className="text-sky-300 font-semibold flex items-center gap-1">
+                <QrCode className="w-3.5 h-3.5" /> Set up QR
+              </span>
+            </button>
+          </div>
+        )}
+
         {/* Operator cues: only while captions are being shared with listeners' phones / TV. */}
         {captionShareSessionId && !isFocusMode && (
           <div className="px-3 pt-2 shrink-0 space-y-2">

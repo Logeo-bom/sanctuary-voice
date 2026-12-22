@@ -514,6 +514,7 @@ export function App() {
   // New main screen (Bard's 2026-12-15 layout): settings live behind the ≡ menu.
   const [isMenuOpen, setIsMenuOpen] = useState<boolean>(false);
   const [isSaveShareOpen, setIsSaveShareOpen] = useState<boolean>(false);
+  const [showAudioDisplayOptions, setShowAudioDisplayOptions] = useState<boolean>(false);
   // Text / Audio / Both: "audio" hides captions while the earphone voice keeps playing.
   const [captionsHidden, setCaptionsHidden] = useState<boolean>(() => loadCaptionsHidden());
   // Face-to-face: which of the two people is talking now (1 = the original Speaker 1 side).
@@ -4135,6 +4136,18 @@ export function App() {
             </div>
           </MenuSection>
 
+          <button
+            type="button"
+            onClick={() => setShowAudioDisplayOptions((v) => !v)}
+            aria-expanded={showAudioDisplayOptions}
+            className="w-full px-3 py-2.5 rounded-xl bg-slate-900/80 border border-slate-800 hover:border-slate-700 flex items-center justify-between text-xs font-semibold text-slate-200 cursor-pointer"
+          >
+            <span>Audio &amp; Display Options</span>
+            <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${showAudioDisplayOptions ? 'rotate-180' : ''}`} />
+          </button>
+
+          {showAudioDisplayOptions && (
+          <>
           <MenuSection title="Listening">
           <div className="flex items-center">
             <div className="inline-flex bg-slate-900/90 border border-slate-800 rounded-full p-0.5 shadow-inner">
@@ -4413,6 +4426,8 @@ export function App() {
               </button>
             )}
           </MenuSection>
+          </>
+          )}
 
           {appMode === 'sermon' && (
           <MenuSection title="Broadcast / Operator (Share live captions)">

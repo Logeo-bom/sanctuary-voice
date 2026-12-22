@@ -27,15 +27,19 @@ describe('New main screen (Bard 2026-12-15 layout)', () => {
       fireEvent.click(screen.getByRole('button', { name: /Open menu/i }));
     });
     await act(async () => {
+      fireEvent.click(screen.getByRole('radio', { name: /Talk/ }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Open menu/i }));
+    });
+    await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /Audio & Display Options/i }));
     });
     await act(async () => {
       fireEvent.click(screen.getByText(/Face-to-face conversation/i));
     });
-    expect(screen.getByRole('radiogroup', { name: /Who is talking/i })).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: '1' })).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getAllByText('Speaker language').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Translate to').length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: /Talk \(person 1\)/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Talk \(person 2\)/i })).toBeInTheDocument();
   });
 
   it('Audio mode hides the text and says it is playing in the earphones; Text mode turns audio off', async () => {
@@ -111,7 +115,7 @@ describe('New main screen (Bard 2026-12-15 layout)', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /Audio & Display Options/i }));
     });
-    expect(screen.getByText(/Face-to-face conversation/i)).toBeInTheDocument();
+    expect(screen.getByText(/Distance Boost/i)).toBeInTheDocument();
     expect(screen.getByText(/Look up a verse/i)).toBeInTheDocument();
   });
 

@@ -7,6 +7,15 @@ async function openMenu() {
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: /Open menu/i }));
   });
+  const op = screen.queryByRole('radio', { name: /Operator/i });
+  if (op) {
+    await act(async () => {
+      fireEvent.click(op);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Open menu/i }));
+    });
+  }
   const toggle = screen.getByRole('button', { name: /Audio & Display Options/i });
   if (toggle.getAttribute('aria-expanded') !== 'true') {
     await act(async () => {

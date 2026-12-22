@@ -319,6 +319,23 @@ export class ChurchAudioEngine {
 
       if (this.config.selectedDeviceId && this.config.selectedDeviceId !== 'default') {
         audioConstraints.deviceId = { exact: this.config.selectedDeviceId };
+      } else if (typeof navigator?.mediaDevices?.enumerateDevices === 'function') {
+        // Prefer the phone's built-in mic over a Bluetooth/headset mic (which cancels room voices).
+        try {
+          const devices = await navigator.mediaDevices.enumerateDevices();
+          const builtIn = devices.find(
+            (d) =>
+              d.kind === 'audioinput' &&
+              d.deviceId &&
+              /built-in|internal|phone|bottom|speakerphone/i.test(d.label) &&
+              !/bluetooth|headset|airpods|jabra|hands-free|sco/i.test(d.label),
+          );
+          if (builtIn) {
+            audioConstraints.deviceId = { ideal: builtIn.deviceId };
+          }
+        } catch {
+          // Ignore enumerateDevices errors and fall back to default mic.
+        }
       }
 
       this.rawStream = await navigator.mediaDevices.getUserMedia({

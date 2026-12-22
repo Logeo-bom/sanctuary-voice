@@ -4125,7 +4125,7 @@ export function App() {
                     handleChooseAppMode(mode);
                     setIsMenuOpen(false);
                   }}
-                  className={`py-2 rounded-lg text-xs font-semibold cursor-pointer ${
+                  className={`py-2.5 px-2 rounded-lg text-sm font-bold cursor-pointer flex items-center justify-center gap-1.5 ${
                     (appMode ?? 'sermon') === mode ? 'bg-sky-500 text-slate-950' : 'text-slate-300 hover:text-white'
                   }`}
                 >

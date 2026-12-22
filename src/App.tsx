@@ -108,6 +108,7 @@ import {
 import { OperatorCueBar } from './components/OperatorCueBar';
 import { ChurchQrModal } from './components/ChurchQrModal';
 import { EndServiceConfirm, FullScreenQr, ListenersChip } from './components/OperatorServicePanels';
+import { saveRecentSermon } from './utils/recentSermons';
 import { ChurchInfoModal } from './components/ChurchInfoModal';
 import { emptyChurchInfo, hasChurchInfo, loadChurchInfo, saveChurchInfo, type ChurchInfo } from './utils/churchInfo';
 import { TalkModeView } from './components/TalkModeView';
@@ -1486,10 +1487,21 @@ export function App() {
   // End of the sermon: the moment listening stops with captions on screen, offer Save / Share.
   const wasListeningRef = useRef(false);
   useEffect(() => {
-    if (wasListeningRef.current && !isListening && segments.length > 0) setShowEndOfServicePrompt(true);
+    if (wasListeningRef.current && !isListening && segments.length > 0) {
+      setShowEndOfServicePrompt(true);
+      const lines = transcriptSegments(segments);
+      if (lines.length > 0) {
+        saveRecentSermon({
+          sourceLang: 'auto',
+          targetLang: targetLangRef.current,
+          lineCount: lines.length,
+          text: lines.map((s) => s.translatedText || s.originalText).join('\n'),
+        });
+      }
+    }
     if (isListening) setShowEndOfServicePrompt(false);
     wasListeningRef.current = isListening;
-  }, [isListening, segments.length]);
+  }, [isListening, segments]);
 
   const transcriptLineCount = useMemo(() => transcriptSegments(segments).length, [segments]);
 

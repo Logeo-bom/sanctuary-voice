@@ -4240,6 +4240,7 @@ export function App() {
                 </button>
               </div>
             </div>
+            {appMode === 'sermon' && (
             <button
               type="button"
               onClick={() => {
@@ -4258,7 +4259,8 @@ export function App() {
               </span>
               <ChevronDown className="w-4 h-4 text-slate-400 -rotate-90" />
             </button>
-        {(
+            )}
+        {appMode === 'talk' && (
           <button
             type="button"
             onClick={handleToggleConversationMode}

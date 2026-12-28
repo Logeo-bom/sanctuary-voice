@@ -135,6 +135,9 @@ const GARBLE_MAX_UNIQUE_RATIO = 0.6;
 const GARBLE_MIN_WORD_FREQUENCY = 2;
 
 export function isInternallyGarbledSentence(text: string): boolean {
+  // Catch pure counting hallucinations (e.g. "1 2 3 4 5 6 7 8 9 10") during quiet/music pauses.
+  if (/^\s*(?:\d+[\s,.-]*){4,}$/.test(text || '')) return true;
+
   const words = (text || '')
     .trim()
     .toLowerCase()

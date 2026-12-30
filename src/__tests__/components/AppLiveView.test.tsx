@@ -7,7 +7,7 @@ async function openMenu() {
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: /Open menu/i }));
   });
-  const op = screen.queryByRole('radio', { name: /Operator/i });
+  const op = screen.queryByRole('radio', { name: /Listen/i });
   if (op) {
     await act(async () => {
       fireEvent.click(op);

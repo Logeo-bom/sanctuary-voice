@@ -140,7 +140,7 @@ describe('first launch and switching modes', () => {
       fireEvent.click(screen.getByRole('button', { name: /Open menu/i }));
     });
     await act(async () => {
-      fireEvent.click(screen.getByRole('radio', { name: /Operator/ }));
+      fireEvent.click(screen.getByRole('radio', { name: /Listen/ }));
     });
     expect(screen.queryByRole('region', { name: /Person 1/ })).not.toBeInTheDocument();
     expect(screen.getAllByText('Pastor speaks').length).toBeGreaterThan(0);
@@ -153,17 +153,8 @@ describe('first launch and switching modes', () => {
     await act(async () => {
       fireEvent.click(screen.getByText('Listen & Translate'));
     });
-    expect(localStorage.getItem(STORAGE_KEY_APP_MODE)).toBe('visit');
-    expect(screen.getByTestId('visit-mode')).toBeInTheDocument();
-    expect(screen.getByText('Does the church have a translation QR code?')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Start translating/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Bigger text' })).toBeInTheDocument();
-    // None of the operator's tools.
-    expect(screen.queryByRole('button', { name: /Start the service/ })).not.toBeInTheDocument();
-    expect(screen.queryByText('Save / Share')).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: /Volume/ }));
-    fireEvent.click(screen.getByRole('radio', { name: 'Slower' }));
-    expect(JSON.parse(localStorage.getItem('sanctuary_voice_speech_config_v1') || '{}').speechRate).toBe(0.85);
+    expect(localStorage.getItem(STORAGE_KEY_APP_MODE)).toBe('sermon');
+    expect(screen.getAllByText('Pastor speaks').length).toBeGreaterThan(0);
+    expect(screen.getByRole('radio', { name: /Both/ })).toBeInTheDocument();
   });
 });

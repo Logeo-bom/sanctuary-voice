@@ -5,6 +5,7 @@ html[data-theme="light"] body {
   background-color: #f8fafc;
   color: #0f172a;
 }
+html[data-theme="light"] .bg-black,
 html[data-theme="light"] .bg-slate-950,
 html[data-theme="light"] .bg-slate-950\/95 {
   background-color: #f8fafc !important;

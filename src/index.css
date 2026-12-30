@@ -1,5 +1,38 @@
 @import "tailwindcss";
 
+/* Light appearance mode: keeps brand colors and flag emojis intact while switching dark surfaces to light. */
+html[data-theme="light"] body {
+  background-color: #f8fafc;
+  color: #0f172a;
+}
+html[data-theme="light"] .bg-slate-950,
+html[data-theme="light"] .bg-slate-950\/95 {
+  background-color: #f8fafc !important;
+}
+html[data-theme="light"] .bg-slate-900,
+html[data-theme="light"] .bg-slate-900\/90,
+html[data-theme="light"] .bg-slate-900\/80,
+html[data-theme="light"] .bg-slate-900\/60 {
+  background-color: #ffffff !important;
+}
+html[data-theme="light"] .bg-slate-800 {
+  background-color: #e2e8f0 !important;
+}
+html[data-theme="light"] .border-slate-900,
+html[data-theme="light"] .border-slate-800,
+html[data-theme="light"] .border-slate-700 {
+  border-color: #cbd5e1 !important;
+}
+html[data-theme="light"] .text-white,
+html[data-theme="light"] .text-slate-100,
+html[data-theme="light"] .text-slate-200 {
+  color: #0f172a !important;
+}
+html[data-theme="light"] .text-slate-300,
+html[data-theme="light"] .text-slate-400 {
+  color: #475569 !important;
+}
+
 body {
   background-color: #020617;
   color: #f8fafc;

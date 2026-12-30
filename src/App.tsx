@@ -515,6 +515,21 @@ export function App() {
   const [isMenuOpen, setIsMenuOpen] = useState<boolean>(false);
   const [isSaveShareOpen, setIsSaveShareOpen] = useState<boolean>(false);
   const [showAudioDisplayOptions, setShowAudioDisplayOptions] = useState<boolean>(false);
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    try {
+      return localStorage.getItem('sanctuary.theme.v1') === 'light' ? 'light' : 'dark';
+    } catch {
+      return 'dark';
+    }
+  });
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    try {
+      localStorage.setItem('sanctuary.theme.v1', theme);
+    } catch {
+      // ignore
+    }
+  }, [theme]);
   // Text / Audio / Both: "audio" hides captions while the earphone voice keeps playing.
   const [captionsHidden, setCaptionsHidden] = useState<boolean>(() => loadCaptionsHidden());
   // Face-to-face: which of the two people is talking now (1 = the original Speaker 1 side).
@@ -4145,6 +4160,25 @@ export function App() {
             <span>Audio &amp; Display Options</span>
             <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${showAudioDisplayOptions ? 'rotate-180' : ''}`} />
           </button>
+
+          <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800">
+            <span className="text-xs font-semibold text-slate-200">Appearance</span>
+            <div className="inline-flex p-0.5 rounded-lg bg-slate-950 border border-slate-800" role="group" aria-label="Appearance">
+              {(['dark', 'light'] as const).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => setTheme(mode)}
+                  aria-pressed={theme === mode}
+                  className={`px-2.5 py-1 rounded-md text-xs font-semibold capitalize cursor-pointer ${
+                    theme === mode ? 'bg-sky-500 text-slate-950' : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  {mode}
+                </button>
+              ))}
+            </div>
+          </div>
 
           {showAudioDisplayOptions && (
           <>

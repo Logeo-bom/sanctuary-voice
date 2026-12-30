@@ -3050,7 +3050,7 @@ export function App() {
             aria-label="Open menu"
           >
             <Menu className="w-4 h-4" />
-            <span>{appMode === 'visit' ? 'Listen' : appMode === 'talk' ? 'Talk' : 'Operator'}</span>
+            <span>{appMode === 'talk' ? 'Talk' : 'Listen'}</span>
           </button>
         </header>
 
@@ -3587,24 +3587,6 @@ export function App() {
           </div>
         )}
 
-        {/* Compact Broadcast status bar when in Operator Mode and sharing isn't active yet. */}
-        {!captionShareSessionId && !isFocusMode && (
-          <div className="px-3 pt-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setIsChurchQrOpen(true)}
-              className="w-full px-3 py-1.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-sky-500/40 flex items-center justify-between text-xs cursor-pointer"
-            >
-              <span className="text-slate-400">
-                Broadcast: <span className="text-slate-200 font-semibold">Off</span>
-              </span>
-              <span className="text-sky-300 font-semibold flex items-center gap-1">
-                <QrCode className="w-3.5 h-3.5" /> Set up QR
-              </span>
-            </button>
-          </div>
-        )}
-
         {/* Operator cues: only while captions are being shared with listeners' phones / TV. */}
         {captionShareSessionId && !isFocusMode && (
           <div className="px-3 pt-2 shrink-0 space-y-2">
@@ -4124,12 +4106,11 @@ export function App() {
         {/* ≡ Menu: every setting that used to crowd the main screen. */}
         <MenuSheet isOpen={isMenuOpen} onClose={() => setIsMenuOpen(false)}>
           <MenuSection title="Mode">
-            <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800" role="radiogroup" aria-label="Mode">
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800" role="radiogroup" aria-label="Mode">
               {(
                 [
-                  ['visit', '🎧 Listen'],
+                  ['sermon', '🎧 Listen'],
                   ['talk', '💬 Talk'],
-                  ['sermon', '⛪ Operator'],
                 ] as const
               ).map(([mode, label]) => (
                 <button

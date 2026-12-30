@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Church, Headphones, MessagesSquare } from 'lucide-react';
+import { Headphones, MessagesSquare } from 'lucide-react';
 import type { AppMode } from '../utils/talkMode';
 import { useListenerStrings } from '../i18n/useListenerStrings';
 import { ListenerTranslator } from '../services/listenerTranslation';
@@ -15,7 +15,7 @@ export function ModeChooser({ onChoose }: { onChoose: (mode: AppMode) => void })
   const { t, dir } = useListenerStrings(phoneLang, translator);
   const options: { mode: AppMode; icon: React.ReactNode; title: string; hint: string; tone: string }[] = [
     {
-      mode: 'visit',
+      mode: 'sermon',
       icon: <Headphones className="w-9 h-9 text-sky-300" />,
       title: t('chooseVisit'),
       hint: t('chooseVisitHint'),
@@ -26,13 +26,6 @@ export function ModeChooser({ onChoose }: { onChoose: (mode: AppMode) => void })
       icon: <MessagesSquare className="w-9 h-9 text-emerald-300" />,
       title: t('chooseTalk'),
       hint: t('chooseTalkHint'),
-      tone: 'bg-slate-900 border-slate-700 hover:border-slate-500',
-    },
-    {
-      mode: 'sermon',
-      icon: <Church className="w-9 h-9 text-amber-300" />,
-      title: t('chooseChurch'),
-      hint: t('chooseChurchHint'),
       tone: 'bg-slate-900 border-slate-700 hover:border-slate-500',
     },
   ];
